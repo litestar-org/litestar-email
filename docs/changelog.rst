@@ -7,8 +7,11 @@ Changelog
 Breaking Changes
 ^^^^^^^^^^^^^^^^
 
-- Drop Python 3.10 support; require Python ``>=3.11`` (tested on Python 3.11 through 3.15).
-- Replace legacy ``httpx`` transport with ``httpx2`` (``Httpx2Transport``, ``Httpx2Response``, default ``http_transport="httpx2"``) and add the ``httpx2`` optional extra.
+- Drop Python 3.10 support; require Python ``>=3.11`` (tested on Python 3.11 through 3.15) (`#55 <https://github.com/litestar-org/litestar-email/pull/55>`_).
+- Raise minimum ``litestar`` dependency from ``>=2.0.0`` to ``>=2.24.0`` (`#55 <https://github.com/litestar-org/litestar-email/pull/55>`_).
+- Replace legacy ``httpx`` transport with ``httpx2`` without alias shims: remove ``litestar_email.transports.httpx``, ``HttpxTransport``, ``HttpxResponse``, ``ensure_httpx()``, and the ``[httpx]`` extra; add ``Httpx2Transport``, ``Httpx2Response``, ``ensure_httpx2()``, and the ``[httpx2]`` extra with default ``http_transport="httpx2"`` (`#55 <https://github.com/litestar-org/litestar-email/pull/55>`_). Passing ``http_transport="httpx"`` now raises ``ValueError``. Because Litestar 2.x bundles legacy ``httpx`` rather than ``httpx2``, install ``litestar-email[httpx2]`` (or ``litestar-email[aiohttp]``) when using HTTP API backends (``resend``, ``sendgrid``, ``mailgun``, ``ses``, or ``gmail``).
+- Map HTTP ``401`` and ``403`` responses across ``ResendBackend``, ``SendGridBackend``, ``MailgunBackend``, ``SESBackend``, and ``GmailBackend`` to :class:`~litestar_email.exceptions.EmailAuthenticationError` and always propagate authentication and rate-limit errors even when ``fail_silently=True``. Direct ``EmailDeliveryError`` messages now report ``"<Provider> API error: <status> - <detail>"`` without outer wrapping (`#55 <https://github.com/litestar-org/litestar-email/pull/55>`_).
+- Validate ``http_transport="aiohttp"`` availability at backend ``__init__`` time instead of waiting until ``open()``, and execute ``aiohttp`` requests inside ``async with session.post(...)`` (tests mocking ``session.post`` must return an async context manager) (`#55 <https://github.com/litestar-org/litestar-email/pull/55>`_).
 
 Added
 ^^^^^
@@ -43,7 +46,7 @@ Fixed
 - Map HTTP ``401`` and ``403`` responses across all HTTP API backends to :class:`~litestar_email.exceptions.EmailAuthenticationError` and handle missing ``botocore`` credentials cleanly in ``SESBackend``.
 - Preserve attachment ``content_type`` in ``ResendBackend``, emit ``reply_to_list`` for multiple reply-to addresses in ``SendGridBackend``, and comma-join ``h:Reply-To`` in ``MailgunBackend``.
 - Avoid duplicate ``text/html`` entries on :class:`~litestar_email.message.EmailMultiAlternatives` and default ``EmailMessage.body`` to ``""``.
-- Export ``ensure_botocore`` from ``litestar_email.utils`` and honor ``fail_silently`` in ``ConsoleBackend``.
+- Export ``ensure_botocore`` from ``litestar_email.utils``, fix :class:`~litestar_email.exceptions.MissingDependencyError` to show ``pip install <package>`` instead of ``pip install <extra>`` for standalone installs, and honor ``fail_silently`` in ``ConsoleBackend`` (`#55 <https://github.com/litestar-org/litestar-email/pull/55>`_).
 
 0.4.0 (2026-05-03)
 ------------------
