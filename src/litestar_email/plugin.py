@@ -1,6 +1,6 @@
 from typing import TYPE_CHECKING
 
-from litestar.plugins import InitPluginProtocol
+from litestar.plugins import InitPlugin
 
 if TYPE_CHECKING:
     from litestar.config.app import AppConfig
@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 __all__ = ("EmailPlugin",)
 
 
-class EmailPlugin(InitPluginProtocol):
+class EmailPlugin(InitPlugin):
     """Litestar plugin for email functionality.
 
     This plugin provides email sending capabilities for Litestar applications.
@@ -39,16 +39,19 @@ class EmailPlugin(InitPluginProtocol):
         Dependency injection in route handlers::
 
             from litestar import get
+            from litestar.di import NamedDependency
+            from litestar.params import FromPath
             from litestar_email import EmailMessage, EmailService
 
 
             @get("/welcome/{email:str}")
             async def send_welcome(
-                email: str, mailer: EmailService
+                email: FromPath[str],
+                mailer: NamedDependency[EmailService],
             ) -> dict[str, str]:
                 await mailer.send_message(
                     EmailMessage(
-                        subject="Welcome!",
+                        subject="Welcome",
                         body="Thanks for signing up.",
                         to=[email],
                     )
@@ -79,25 +82,33 @@ class EmailPlugin(InitPluginProtocol):
 
         Using with event listeners::
 
-            Note: Event listeners in Litestar execute outside request context and
-            cannot receive DI-injected dependencies. Pass the mailer explicitly.
+            Event listeners execute outside the request lifecycle. Open a
+            managed service from ``EmailConfig`` inside the listener.
 
-            from litestar import get
+            from litestar import Request, get
             from litestar.events import listener
-            from litestar_email import EmailMessage, EmailService
+            from litestar.params import FromPath
+            from litestar_email import EmailMessage
+
 
             @get("/register/{email:str}")
-            async def register(email: str, mailer: EmailService) -> dict[str, str]:
-                # Pass the DI-injected mailer to the event
-                request.app.emit("user.registered", email, mailer=mailer)
+            async def register(
+                email: FromPath[str], request: Request
+            ) -> dict[str, str]:
+                request.app.emit("user.registered", email)
                 return {"status": "queued"}
 
+
             @listener("user.registered")
-            async def on_user_registered(email: str, mailer: EmailService) -> None:
-                # mailer is passed explicitly from emit(), not injected via DI
-                await mailer.send_message(
-                    EmailMessage(subject="Welcome!", body="Thanks!", to=[email]),
-                )
+            async def on_user_registered(email: str) -> None:
+                async with config.provide_service() as mailer:
+                    await mailer.send_message(
+                        EmailMessage(
+                            subject="Welcome",
+                            body="Thanks for signing up.",
+                            to=[email],
+                        )
+                    )
     """
 
     __slots__ = ("_config",)
@@ -150,7 +161,7 @@ class EmailPlugin(InitPluginProtocol):
             app_config: The Litestar application configuration.
 
         Returns:
-            The application configuration (unmodified).
+            The updated application configuration.
         """
         app_config.dependencies.update(self._config.dependencies)
         app_config.signature_namespace.update(self._config.signature_namespace)

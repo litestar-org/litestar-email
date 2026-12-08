@@ -216,6 +216,7 @@ class EmailConfig:
         from litestar_email.backends.base import BaseEmailBackend
         from litestar_email.message import EmailMessage, EmailMultiAlternatives
         from litestar_email.service import EmailService
+        from litestar_email.templates import TemplateRenderer
 
         return {
             "BaseEmailBackend": BaseEmailBackend,
@@ -230,6 +231,7 @@ class EmailConfig:
             "SESConfig": SESConfig,
             "SMTPConfig": SMTPConfig,
             "SendGridConfig": SendGridConfig,
+            "TemplateRenderer": TemplateRenderer,
         }
 
     @property
