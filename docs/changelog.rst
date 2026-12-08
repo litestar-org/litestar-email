@@ -1,6 +1,21 @@
 Changelog
 =========
 
+0.5.1 (2026-12-08)
+------------------
+
+Changed
+^^^^^^^
+
+- Subclass :class:`litestar.plugins.InitPlugin` instead of deprecated ``InitPluginProtocol`` on :class:`~litestar_email.plugin.EmailPlugin`.
+- Register :class:`~litestar_email.templates.TemplateRenderer` in :attr:`EmailConfig.signature_namespace <litestar_email.config.EmailConfig.signature_namespace>`.
+- Update Litestar route handler examples, docstrings, and plugin tests to explicit ``FromPath`` and ``NamedDependency[EmailService]`` markers for warning-free Litestar ``>=2.24.0`` usage.
+
+Fixed
+^^^^^
+
+- Fix the event-listener example in :class:`~litestar_email.plugin.EmailPlugin`'s docstring to include ``request: Request`` and open a managed service inside the listener with ``async with config.provide_service()``.
+
 0.5.0 (2026-12-08)
 ------------------
 

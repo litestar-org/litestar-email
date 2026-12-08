@@ -156,10 +156,12 @@ The plugin registers an async-generator ``mailer`` dependency for route handlers
 .. code-block:: python
 
     from litestar import get
+    from litestar.di import NamedDependency
+    from litestar.params import FromPath
     from litestar_email import EmailMessage, EmailService
 
     @get("/welcome/{email:str}")
-    async def send_welcome(email: str, mailer: EmailService) -> dict[str, str]:
+    async def send_welcome(email: FromPath[str], mailer: NamedDependency[EmailService]) -> dict[str, str]:
         await mailer.send_message(
             EmailMessage(
                 subject="Welcome",
@@ -182,6 +184,7 @@ Litestar event listeners run outside the request lifecycle. Pass ``config`` or c
 
     from litestar import Litestar, Request, get
     from litestar.events import listener
+    from litestar.params import FromPath
     from litestar_email import EmailConfig, EmailMessage, EmailPlugin, SMTPConfig
 
     config = EmailConfig(
@@ -191,7 +194,7 @@ Litestar event listeners run outside the request lifecycle. Pass ``config`` or c
     )
 
     @get("/register/{email:str}")
-    async def register(email: str, request: Request) -> dict[str, str]:
+    async def register(email: FromPath[str], request: Request) -> dict[str, str]:
         request.app.emit("user.registered", email)
         return {"status": "queued"}
 

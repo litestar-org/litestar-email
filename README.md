@@ -102,10 +102,12 @@ The plugin registers an async-generator `mailer` dependency for handlers and con
 
 ```python
 from litestar import get
+from litestar.di import NamedDependency
+from litestar.params import FromPath
 from litestar_email import EmailMessage, EmailService
 
 @get("/welcome/{email:str}")
-async def send_welcome(email: str, mailer: EmailService) -> dict[str, str]:
+async def send_welcome(email: FromPath[str], mailer: NamedDependency[EmailService]) -> dict[str, str]:
     await mailer.send_message(
         EmailMessage(subject="Welcome", body="Thanks for signing up.", to=[email]),
     )
