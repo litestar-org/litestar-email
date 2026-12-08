@@ -1,4 +1,5 @@
 SHELL := /bin/bash
+.SHELLFLAGS := -euo pipefail -c
 
 # =============================================================================
 # Configuration and Environment Variables
@@ -8,6 +9,8 @@ SHELL := /bin/bash
 .ONESHELL:
 .EXPORT_ALL_VARIABLES:
 MAKEFLAGS += --no-print-directory
+PYTHON_VERSION ?= 3.14
+UV_SYNC_ARGS ?= --all-extras --dev
 
 # -----------------------------------------------------------------------------
 # Display Formatting and Colors
@@ -41,14 +44,15 @@ install-uv:                                         ## Install latest version of
 	@echo "${OK} UV installed successfully"
 
 .PHONY: install
-install: clean                                      ## Install the project, dependencies, and pre-commit for local development
+install: clean                                      ## Install the project and dependencies for local development
 	@echo "${INFO} Starting fresh installation..."
-	@uv sync --all-extras --dev
-	@echo "${OK} Installation complete!"
+	@uv sync $(UV_SYNC_ARGS)
+	@echo "${OK} Installation complete"
 
 .PHONY: destroy
-destroy:                                            ## Destroy the virtual environment
+destroy:                                            ## Destroy the virtual environment and clean prek cache
 	@echo "${INFO} Destroying virtual environment..."
+	@uvx prek clean >/dev/null 2>&1 || true
 	@rm -rf .venv
 	@echo "${OK} Virtual environment destroyed"
 
@@ -57,17 +61,18 @@ destroy:                                            ## Destroy the virtual envir
 # =============================================================================
 
 .PHONY: upgrade
-upgrade:                                            ## Upgrade all dependencies to latest stable versions
+upgrade:                                            ## Upgrade all dependencies and prek hooks (7-day cooldown)
 	@echo "${INFO} Updating all dependencies..."
 	@uv lock --upgrade
 	@echo "${OK} Dependencies updated"
-	@uv run pre-commit autoupdate
-	@echo "${OK} Updated Pre-commit hooks"
+	@uv run prek autoupdate --cooldown-days 7
+	@echo "${OK} Updated prek hooks (7-day cooldown)"
+	@uv lock >/dev/null 2>&1
 
 .PHONY: lock
-lock:                                              ## Rebuild lockfiles from scratch
+lock:                                               ## Rebuild lockfiles from scratch
 	@echo "${INFO} Rebuilding lockfiles..."
-	@uv lock --upgrade
+	@uv lock --upgrade >/dev/null 2>&1
 	@echo "${OK} Lockfiles updated"
 
 # =============================================================================
@@ -75,29 +80,57 @@ lock:                                              ## Rebuild lockfiles from scr
 # =============================================================================
 
 .PHONY: build
-build:                                             ## Build the project
+build:                                              ## Build wheel and source distribution
 	@echo "${INFO} Building package..."
 	@uv build
 	@echo "${OK} Package build complete"
+
+.PHONY: release
+release:                                            ## Bump version and build release artifacts (bump=major|minor|patch)
+	@if [ -z "$(bump)" ]; then \
+		echo "${ERROR} Usage: make release bump=major|minor|patch"; \
+		exit 1; \
+	fi
+	@echo "${INFO} Preparing for release..."
+	@$(MAKE) clean
+	@uv run bump-my-version bump $(bump)
+	@uv lock --upgrade-package litestar-email >/dev/null 2>&1
+	@$(MAKE) docs
+	@$(MAKE) build
+	@echo "${OK} Release complete"
+
+.PHONY: pre-release
+pre-release:                                        ## Start a pre-release: make pre-release version=0.5.0-alpha.1
+	@if [ -z "$(version)" ]; then \
+		echo "${ERROR} Usage: make pre-release version=X.Y.Z-alpha.N"; \
+		exit 1; \
+	fi
+	@echo "${INFO} Preparing pre-release $(version)..."
+	@$(MAKE) clean
+	@uv run bump-my-version bump --new-version $(version) pre
+	@uv lock --upgrade-package litestar-email >/dev/null 2>&1
+	@$(MAKE) docs
+	@$(MAKE) build
+	@echo "${OK} Pre-release $(version) complete"
 
 # =============================================================================
 # Documentation
 # =============================================================================
 
 .PHONY: docs
-docs:                                             ## Build documentation
+docs:                                               ## Build HTML documentation with warnings as errors
 	@echo "${INFO} Building docs..."
-	@uv run sphinx-build -b html docs docs/_build/html
+	@uv run sphinx-build -W --keep-going -b html docs docs/_build/html
 	@echo "${OK} Docs build complete"
 
 .PHONY: docs-linkcheck
-docs-linkcheck:                                   ## Check documentation links
+docs-linkcheck:                                     ## Check documentation links
 	@echo "${INFO} Checking docs links..."
-	@uv run sphinx-build -b linkcheck docs docs/_build/linkcheck
+	@uv run sphinx-build -W --keep-going -b linkcheck docs docs/_build/linkcheck
 	@echo "${OK} Docs linkcheck complete"
 
 .PHONY: docs-clean
-docs-clean:                                       ## Clean documentation artifacts
+docs-clean:                                         ## Clean documentation artifacts
 	@echo "${INFO} Cleaning docs artifacts..."
 	@rm -rf docs/_build docs-build >/dev/null 2>&1
 	@echo "${OK} Docs artifacts cleaned"
@@ -109,7 +142,7 @@ docs-clean:                                       ## Clean documentation artifac
 .PHONY: clean
 clean:                                              ## Cleanup temporary build artifacts
 	@echo "${INFO} Cleaning working directory..."
-	@rm -rf .pytest_cache .ruff_cache .hypothesis build/ dist/ .eggs/ .coverage coverage.xml coverage.json htmlcov/ .pytest_cache src/tests/.pytest_cache src/tests/**/.pytest_cache .mypy_cache >/dev/null 2>&1
+	@rm -rf .pytest_cache .ruff_cache .hypothesis build/ dist/ .eggs/ .coverage coverage.xml coverage.json htmlcov/ src/tests/.pytest_cache src/tests/**/.pytest_cache .mypy_cache >/dev/null 2>&1
 	@find . -name '*.egg-info' -exec rm -rf {} + >/dev/null 2>&1
 	@find . -type f -name '*.egg' -exec rm -f {} + >/dev/null 2>&1
 	@find . -name '*.pyc' -exec rm -f {} + >/dev/null 2>&1
@@ -124,16 +157,16 @@ clean:                                              ## Cleanup temporary build a
 # =============================================================================
 
 .PHONY: test
-test:                                              ## Run the tests
+test:                                               ## Run the tests
 	@echo "${INFO} Running test cases..."
 	@uv run pytest src/tests
 	@echo "${OK} Tests complete"
 
 .PHONY: test-all
-test-all: test                                     ## Run all tests
+test-all: test                                      ## Run all tests
 
 .PHONY: coverage
-coverage:                                          ## Run tests with coverage report
+coverage:                                           ## Run tests with coverage report
 	@echo "${INFO} Running tests with coverage..."
 	@uv run pytest src/tests --cov -n auto
 	@uv run coverage html >/dev/null 2>&1
@@ -145,61 +178,61 @@ coverage:                                          ## Run tests with coverage re
 # -----------------------------------------------------------------------------
 
 .PHONY: mypy
-mypy:                                              ## Run mypy
+mypy:                                               ## Run mypy
 	@echo "${INFO} Running mypy..."
-	@uv run dmypy run
-	@echo "${OK} Mypy checks passed"
-
-.PHONY: mypy-nocache
-mypy-nocache:                                      ## Run Mypy without cache
-	@echo "${INFO} Running mypy without cache..."
 	@uv run mypy
 	@echo "${OK} Mypy checks passed"
 
 .PHONY: pyright
-pyright:                                           ## Run pyright
+pyright:                                            ## Run pyright
 	@echo "${INFO} Running pyright..."
 	@uv run pyright
 	@echo "${OK} Pyright checks passed"
 
 .PHONY: type-check
-type-check: mypy pyright                           ## Run all type checking
+type-check: mypy pyright                            ## Run all type checking
 
 # -----------------------------------------------------------------------------
 # Linting and Formatting
 # -----------------------------------------------------------------------------
 
-.PHONY: pre-commit
-pre-commit:                                        ## Run pre-commit hooks
-	@echo "${INFO} Running pre-commit checks..."
-	@uv run pre-commit run --all-files
-	@echo "${OK} Pre-commit checks passed"
+.PHONY: prek
+prek:                                               ## Run prek hooks
+	@echo "${INFO} Running prek checks..."
+	@uv run prek run --show-diff-on-failure --color=always --all-files
+	@echo "${OK} prek checks passed"
+
+.PHONY: zizmor
+zizmor:                                             ## Run zizmor workflow security scanner
+	@echo "${INFO} Running zizmor workflow checks..."
+	@uv run zizmor --strict-collection .github/workflows
+	@echo "${OK} zizmor workflow checks passed"
 
 .PHONY: slotscheck
-slotscheck:                                        ## Run slotscheck
+slotscheck:                                         ## Run slotscheck
 	@echo "${INFO} Running slots check..."
 	@uv run slotscheck src/litestar_email/
 	@echo "${OK} Slots check passed"
 
 .PHONY: fix
-fix:                                               ## Fix linting issues
+fix:                                                ## Fix linting and formatting issues
 	@echo "${INFO} Fixing linting issues..."
-	@uv run ruff check --fix --unsafe-fixes src/
-	@uv run ruff format src/
+	@uv run ruff check --fix --unsafe-fixes src/ docs/ tools/
+	@uv run ruff format src/ docs/ tools/
 	@echo "${OK} Linting issues fixed"
 
 .PHONY: lint
-lint: pre-commit type-check slotscheck             ## Run all linting checks
+lint: prek type-check slotscheck zizmor             ## Run all linting checks
 
 .PHONY: check-all
-check-all: lint test-all coverage                  ## Run all checks (lint, test, coverage)
+check-all: lint test-all coverage                   ## Run all checks (lint, test, coverage)
 
 # =============================================================================
 # Email Testing Infrastructure
 # =============================================================================
 
 .PHONY: start-mail
-start-mail:                                        ## Start Mailpit for email testing
+start-mail:                                         ## Start Mailpit for email testing
 	@echo "${INFO} Starting Mailpit..."
 	@docker run -d --name mailpit -p 8025:8025 -p 1025:1025 axllent/mailpit >/dev/null 2>&1 || \
 		(docker start mailpit >/dev/null 2>&1 && echo "${OK} Mailpit already exists, starting...") || \
@@ -208,12 +241,12 @@ start-mail:                                        ## Start Mailpit for email te
 	@echo "${OK} Mailpit started at http://localhost:8025 (SMTP: localhost:1025)"
 
 .PHONY: stop-mail
-stop-mail:                                         ## Stop and remove Mailpit container
+stop-mail:                                          ## Stop and remove Mailpit container
 	@echo "${INFO} Stopping Mailpit..."
 	@docker stop mailpit >/dev/null 2>&1 && docker rm mailpit >/dev/null 2>&1 || \
 		podman stop mailpit >/dev/null 2>&1 && podman rm mailpit >/dev/null 2>&1 || true
 	@echo "${OK} Mailpit stopped"
 
 .PHONY: mail-logs
-mail-logs:                                         ## Show Mailpit container logs
+mail-logs:                                          ## Show Mailpit container logs
 	@docker logs -f mailpit 2>/dev/null || podman logs -f mailpit 2>/dev/null

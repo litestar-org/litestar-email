@@ -21,11 +21,7 @@ def email_config() -> "EmailConfig":
     """Return a default email configuration for testing."""
     from litestar_email import EmailConfig
 
-    return EmailConfig(
-        backend="memory",
-        from_email="test@example.com",
-        from_name="Test Sender",
-    )
+    return EmailConfig(backend="memory", from_email="test@example.com", from_name="Test Sender")
 
 
 @pytest.fixture

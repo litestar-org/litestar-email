@@ -1,5 +1,7 @@
 """Tests for Amazon SES email backend."""
 
+import base64
+import email
 import json
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -15,6 +17,7 @@ from litestar_email.exceptions import (
     MissingDependencyError,
 )
 from litestar_email.message import EmailMessage, EmailMultiAlternatives
+from litestar_email.utils import dependencies
 
 pytestmark = pytest.mark.anyio
 
@@ -45,11 +48,7 @@ class _DummyRequest:
         self.headers: dict[str, str] = {}
 
 
-def _build_mock_response(
-    status_code: int = 200,
-    text: str = "{}",
-    headers: dict[str, str] | None = None,
-) -> MagicMock:
+def _build_mock_response(status_code: int = 200, text: str = "{}", headers: dict[str, str] | None = None) -> MagicMock:
     response = MagicMock()
     response.status_code = status_code
     response.text = AsyncMock(return_value=text)
@@ -59,8 +58,6 @@ def _build_mock_response(
 
 async def test_ses_backend_requires_botocore(monkeypatch: pytest.MonkeyPatch) -> None:
     """SESBackend raises MissingDependencyError if botocore not installed."""
-    from litestar_email.utils import dependencies
-
     monkeypatch.setattr(dependencies, "_dependency_cache", {"botocore": False})
 
     with pytest.raises(MissingDependencyError, match="botocore"):
@@ -72,10 +69,7 @@ async def test_ses_send_signs_and_transmits_identical_bytes() -> None:
     auth = _DummyAuth()
     config = SESConfig(region="us-east-1", aws_access_key_id="k", aws_secret_access_key="s")
     message = EmailMessage(
-        to=["recipient@example.com"],
-        subject="Hello",
-        body="Plain text",
-        from_email="sender@example.com",
+        to=["recipient@example.com"], subject="Hello", body="Plain text", from_email="sender@example.com"
     )
 
     mock_transport = AsyncMock()
@@ -94,7 +88,7 @@ async def test_ses_send_signs_and_transmits_identical_bytes() -> None:
     mock_transport.post.assert_called_once()
     kwargs = mock_transport.post.call_args.kwargs
     transmitted: bytes = kwargs["content"]
-    assert transmitted == auth.captured_body, "signed body must match transmitted body byte-for-byte"
+    assert transmitted == auth.captured_body
 
     payload = json.loads(transmitted)
     assert payload["FromEmailAddress"] == "sender@example.com"
@@ -144,6 +138,28 @@ async def test_ses_send_includes_html_cc_bcc_reply_to() -> None:
     assert payload["Content"]["Simple"]["Body"]["Text"] == {"Data": "Plain"}
 
 
+async def test_ses_send_uses_custom_endpoint_url() -> None:
+    """Custom endpoint_url overrides the AWS regional hostname for local testing."""
+    config = SESConfig(
+        region="us-east-1", aws_access_key_id="k", aws_secret_access_key="s", endpoint_url="http://localhost:4566/"
+    )
+    message = EmailMessage(to=["r@example.com"], subject="s", body="b", from_email="from@example.com")
+
+    mock_transport = AsyncMock()
+    mock_transport.post = AsyncMock(return_value=_build_mock_response(200))
+
+    with (
+        patch("litestar_email.transports.get_transport", return_value=mock_transport),
+        patch("botocore.auth.SigV4Auth", return_value=_DummyAuth()),
+        patch("botocore.awsrequest.AWSRequest", side_effect=_DummyRequest),
+        patch("botocore.credentials.Credentials"),
+    ):
+        async with SESBackend(config=config) as backend:
+            await backend.send_messages([message])
+
+    assert mock_transport.post.call_args.args[0] == "http://localhost:4566/v2/email/outbound-emails"
+
+
 async def test_ses_send_uses_default_credential_chain_when_keys_omitted() -> None:
     """When no explicit keys are configured, fall back to botocore's session credentials."""
     config = SESConfig(region="us-east-1")
@@ -170,6 +186,23 @@ async def test_ses_send_uses_default_credential_chain_when_keys_omitted() -> Non
     fake_session.get_credentials.assert_called_once()
 
 
+async def test_ses_send_missing_session_credentials_raises_auth_error() -> None:
+    """Missing botocore session credentials raise EmailAuthenticationError."""
+    config = SESConfig(region="us-east-1")
+    message = EmailMessage(to=["r@example.com"], subject="s", body="b", from_email="from@example.com")
+
+    fake_session = MagicMock()
+    fake_session.get_credentials = MagicMock(return_value=None)
+
+    with (
+        patch("litestar_email.transports.get_transport", return_value=AsyncMock()),
+        patch("botocore.session.get_session", return_value=fake_session),
+    ):
+        async with SESBackend(config=config) as backend:
+            with pytest.raises(EmailAuthenticationError, match="credentials could not be resolved"):
+                await backend.send_messages([message])
+
+
 async def test_ses_send_rate_limited_raises_with_retry_after() -> None:
     """A 429 response surfaces as EmailRateLimitError with retry_after parsed."""
     config = SESConfig(region="us-east-1", aws_access_key_id="k", aws_secret_access_key="s")
@@ -177,7 +210,7 @@ async def test_ses_send_rate_limited_raises_with_retry_after() -> None:
 
     mock_transport = AsyncMock()
     mock_transport.post = AsyncMock(
-        return_value=_build_mock_response(status_code=429, text="too fast", headers={"Retry-After": "42"}),
+        return_value=_build_mock_response(status_code=429, text="too fast", headers={"Retry-After": "42"})
     )
 
     with (
@@ -231,26 +264,76 @@ async def test_ses_send_generic_4xx_raises_email_delivery_error() -> None:
                 await backend.send_messages([message])
 
 
-async def test_ses_send_rejects_attachments_loudly() -> None:
-    """Attachments require Raw content and must not be silently dropped."""
+async def test_ses_send_raw_mime_for_attachments_and_headers() -> None:
+    """Messages with attachments or custom headers use SES v2 Content.Raw without Bcc header."""
     config = SESConfig(region="us-east-1", aws_access_key_id="k", aws_secret_access_key="s")
-    message = EmailMessage(
+    message = EmailMultiAlternatives(
         to=["r@example.com"],
-        subject="s",
-        body="b",
+        bcc=["secret@example.com"],
+        reply_to=["reply@example.com"],
+        subject="Report",
+        body="Plain body",
+        html_body="<p>HTML body</p>",
         from_email="from@example.com",
-        attachments=[("file.txt", b"hi", "text/plain")],
+        headers={"X-Trace-Id": "abc-123"},
+        attachments=[("report.txt", b"hello world", "text/plain")],
     )
 
+    mock_transport = AsyncMock()
+    mock_transport.post = AsyncMock(return_value=_build_mock_response(200))
+
     with (
-        patch("litestar_email.transports.get_transport", return_value=AsyncMock()),
+        patch("litestar_email.transports.get_transport", return_value=mock_transport),
         patch("botocore.auth.SigV4Auth", return_value=_DummyAuth()),
         patch("botocore.awsrequest.AWSRequest", side_effect=_DummyRequest),
         patch("botocore.credentials.Credentials"),
     ):
         async with SESBackend(config=config) as backend:
-            with pytest.raises(EmailDeliveryError, match="attachments"):
-                await backend.send_messages([message])
+            sent = await backend.send_messages([message])
+
+    assert sent == 1
+    payload = json.loads(mock_transport.post.call_args.kwargs["content"])
+    assert "Raw" in payload["Content"]
+    assert "Simple" not in payload["Content"]
+    assert "ReplyToAddresses" not in payload
+    assert payload["Destination"]["BccAddresses"] == ["secret@example.com"]
+
+    raw_bytes = base64.b64decode(payload["Content"]["Raw"]["Data"])
+    parsed = email.message_from_bytes(raw_bytes)
+    assert parsed["Subject"] == "Report"
+    assert parsed["X-Trace-Id"] == "abc-123"
+    assert parsed["Reply-To"] == "reply@example.com"
+    assert parsed["Bcc"] is None
+    assert b"report.txt" in raw_bytes
+
+
+async def test_ses_send_raw_mime_for_custom_headers_only() -> None:
+    """Messages with custom headers alone switch to SES v2 Content.Raw."""
+    config = SESConfig(region="us-east-1", aws_access_key_id="k", aws_secret_access_key="s")
+    message = EmailMessage(
+        to=["r@example.com"],
+        subject="Header Only",
+        body="Body",
+        from_email="from@example.com",
+        headers={"X-Custom": "1"},
+    )
+
+    mock_transport = AsyncMock()
+    mock_transport.post = AsyncMock(return_value=_build_mock_response(200))
+
+    with (
+        patch("litestar_email.transports.get_transport", return_value=mock_transport),
+        patch("botocore.auth.SigV4Auth", return_value=_DummyAuth()),
+        patch("botocore.awsrequest.AWSRequest", side_effect=_DummyRequest),
+        patch("botocore.credentials.Credentials"),
+    ):
+        async with SESBackend(config=config) as backend:
+            await backend.send_messages([message])
+
+    payload = json.loads(mock_transport.post.call_args.kwargs["content"])
+    assert "Raw" in payload["Content"]
+    parsed = email.message_from_bytes(base64.b64decode(payload["Content"]["Raw"]["Data"]))
+    assert parsed["X-Custom"] == "1"
 
 
 async def test_ses_send_rejects_empty_body() -> None:
@@ -277,10 +360,7 @@ async def test_ses_send_fail_silently_swallows_delivery_errors() -> None:
 
     mock_transport = AsyncMock()
     mock_transport.post = AsyncMock(
-        side_effect=[
-            _build_mock_response(status_code=500, text="server error"),
-            _build_mock_response(status_code=200),
-        ],
+        side_effect=[_build_mock_response(status_code=500, text="server error"), _build_mock_response(status_code=200)]
     )
 
     with (

@@ -5,17 +5,12 @@ Using Protocols enables structural subtyping, allowing any object with matching
 methods to be used as a transport without inheriting from a base class.
 """
 
-from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Protocol, Self, runtime_checkable
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from typing_extensions import Self
-
-__all__ = (
-    "HTTPResponse",
-    "HTTPTransport",
-)
+__all__ = ("HTTPResponse", "HTTPTransport")
 
 
 @runtime_checkable
@@ -83,11 +78,12 @@ class HTTPTransport(Protocol):
 
             transport = get_transport("httpx")
             await transport.open(
-                headers={"Authorization": "Bearer token"},
-                timeout=30.0,
+                headers={"Authorization": "Bearer token"}, timeout=30.0
             )
             try:
-                response = await transport.post(url, json={"key": "value"})
+                response = await transport.post(
+                    url, json={"key": "value"}
+                )
             finally:
                 await transport.close()
 
@@ -102,8 +98,16 @@ class HTTPTransport(Protocol):
             try:
                 response = await transport.post(
                     "/v3/domain/messages",
-                    data={"from": "sender@example.com", "to": "recipient@example.com"},
-                    files=[("attachment", ("file.txt", b"content", "text/plain"))],
+                    data={
+                        "from": "sender@example.com",
+                        "to": "recipient@example.com",
+                    },
+                    files=[
+                        (
+                            "attachment",
+                            ("file.txt", b"content", "text/plain"),
+                        )
+                    ],
                 )
             finally:
                 await transport.close()
@@ -178,10 +182,7 @@ class HTTPTransport(Protocol):
         ...
 
     async def __aexit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc_val: BaseException | None,
-        exc_tb: object,
+        self, exc_type: type[BaseException] | None, exc_val: BaseException | None, exc_tb: object
     ) -> None:
         """Exit async context manager."""
         ...

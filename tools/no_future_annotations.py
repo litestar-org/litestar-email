@@ -16,7 +16,6 @@ def main(argv: list[str]) -> int:
         try:
             tree = ast.parse(content, filename=str(path))
         except SyntaxError:
-            # Fall back to a strict line match for unparsable files.
             for line in content.splitlines():
                 if line.strip() == "from __future__ import annotations":
                     bad_files.append(str(path))

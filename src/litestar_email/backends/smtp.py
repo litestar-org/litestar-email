@@ -1,17 +1,16 @@
 """Async SMTP email backend using aiosmtplib."""
 
-from email.message import EmailMessage as StdEmailMessage
-from typing import TYPE_CHECKING
+import base64
+from contextlib import suppress
+from typing import TYPE_CHECKING, Any
 
 from litestar_email.backends.base import BaseEmailBackend
-from litestar_email.exceptions import (
-    EmailAuthenticationError,
-    EmailConnectionError,
-    EmailDeliveryError,
-)
+from litestar_email.exceptions import EmailAuthenticationError, EmailConnectionError, EmailDeliveryError
 from litestar_email.utils.module_loader import ensure_aiosmtplib
 
 if TYPE_CHECKING:
+    from email.message import EmailMessage as StdEmailMessage
+
     import aiosmtplib
 
     from litestar_email.config import SMTPConfig
@@ -19,44 +18,25 @@ if TYPE_CHECKING:
 
 __all__ = ("SMTPBackend",)
 
+_SMTP_AUTH_SUCCESS = 235
+
 
 class SMTPBackend(BaseEmailBackend):
-    """Async SMTP email backend using aiosmtplib.
+    """Async SMTP email backend using ``aiosmtplib``.
 
-    This backend provides true async email sending without blocking the
-    event loop. It supports connection pooling through the context manager
-    protocol, TLS/SSL, and authentication.
+    Supports connection pooling via the async context manager protocol,
+    STARTTLS (``use_tls=True``), implicit SSL (``use_ssl=True``), password
+    login, SASL ``XOAUTH2`` via ``SMTPConfig.oauth2_token_provider``, and
+    custom EHLO hostnames via ``SMTPConfig.local_hostname``.
 
-    The backend requires the ``aiosmtplib`` package to be installed.
-    Install it with::
+    Example::
 
-        pip install litestar-email[smtp]
-
-    Example:
-        Basic usage with Mailpit (local development)::
-
-            config = EmailConfig(
-                backend="smtp",
-                from_email="noreply@example.com",
-                backend_config=SMTPConfig(host="localhost", port=1025),
-            )
-            backend = get_backend("smtp", config=config)
-            async with backend:
-                await backend.send_messages([message])
-
-        Production usage with STARTTLS::
-
-            config = EmailConfig(
-                backend="smtp",
-                from_email="noreply@example.com",
-                backend_config=SMTPConfig(
-                    host="smtp.example.com",
-                    port=587,
-                    username="user@example.com",
-                    password="secret",
-                    use_tls=True,
-                ),
-            )
+        config = EmailConfig(
+            backend=SMTPConfig(
+                host="smtp.example.com", port=587, use_tls=True
+            ),
+            from_email="noreply@example.com",
+        )
     """
 
     __slots__ = ("_config", "_connection")
@@ -68,26 +48,18 @@ class SMTPBackend(BaseEmailBackend):
         default_from_email: str | None = None,
         default_from_name: str | None = None,
     ) -> None:
-        """Initialize SMTP backend.
+        """Initialize the SMTP backend.
 
         Args:
-            config: SMTP configuration settings. If None, defaults are used.
-            fail_silently: If True, suppress exceptions during send.
-            default_from_email: Default sender email when message.from_email is missing.
-            default_from_name: Default sender name when message.from_email has no name.
-
-        Note:
-            May raise ``MissingDependencyError`` if aiosmtplib is not installed.
+            config: SMTP configuration settings. Defaults to :class:`SMTPConfig`.
+            fail_silently: If ``True``, suppress transient delivery exceptions.
+            default_from_email: Default sender email when ``message.from_email`` is absent.
+            default_from_name: Default sender name when ``message.from_email`` omits one.
         """
         ensure_aiosmtplib()
-
         super().__init__(
-            fail_silently=fail_silently,
-            default_from_email=default_from_email,
-            default_from_name=default_from_name,
+            fail_silently=fail_silently, default_from_email=default_from_email, default_from_name=default_from_name
         )
-
-        # Use provided config or create default
         if config is None:
             from litestar_email.config import SMTPConfig
 
@@ -97,68 +69,65 @@ class SMTPBackend(BaseEmailBackend):
         self._connection: "aiosmtplib.SMTP | None" = None
 
     async def open(self) -> bool:
-        """Open a connection to the SMTP server.
+        """Open and optionally authenticate an SMTP connection.
+
+        In ``aiosmtplib``, ``use_tls`` denotes implicit SSL on connect while
+        ``start_tls=False`` disables automatic STARTTLS so upgrade timing is
+        controlled explicitly via ``starttls()``. Any connection opened prior
+        to a failed STARTTLS or authentication step is closed before clearing
+        ``self._connection``.
 
         Returns:
-            True if a new connection was opened, False if reusing existing.
+            ``True`` if a new connection was opened, ``False`` when reusing an
+            existing connection or when suppressed by ``fail_silently``.
 
         Raises:
-            EmailConnectionError: If connection to the server fails.
-            EmailAuthenticationError: If authentication fails.
+            EmailConnectionError: If TCP/TLS connection fails.
+            EmailAuthenticationError: If password or XOAUTH2 authentication fails.
         """
         if self._connection is not None:
             return False
 
         import aiosmtplib
 
-        self._connection = aiosmtplib.SMTP(
-            hostname=self._config.host,
-            port=self._config.port,
-            timeout=self._config.timeout,
-            use_tls=self._config.use_ssl,  # use_tls in aiosmtplib means implicit SSL
-            start_tls=False,  # Disable auto-STARTTLS
-        )
+        smtp_kwargs: dict[str, Any] = {
+            "hostname": self._config.host,
+            "port": self._config.port,
+            "timeout": self._config.timeout,
+            "use_tls": self._config.use_ssl,
+            "start_tls": False,
+            "validate_certs": self._config.validate_certs,
+        }
+        if self._config.local_hostname is not None:
+            smtp_kwargs["local_hostname"] = self._config.local_hostname
+
+        connection = aiosmtplib.SMTP(**smtp_kwargs)
 
         try:
-            await self._connection.connect()
-
-            # STARTTLS upgrade (separate from implicit SSL)
-            if self._config.use_tls and not self._config.use_ssl:
-                await self._connection.starttls()
-
-            # Authenticate if credentials provided
-            if self._config.username and self._config.password:
-                try:
-                    await self._connection.login(
-                        self._config.username,
-                        self._config.password,
-                    )
-                except aiosmtplib.SMTPAuthenticationError as exc:
-                    self._connection = None
-                    msg = f"SMTP authentication failed for {self._config.username}"
-                    raise EmailAuthenticationError(msg) from exc
-
+            await self._connect_and_authenticate(connection, aiosmtplib)
         except aiosmtplib.SMTPConnectError as exc:
-            self._connection = None
+            self._abort_connection(connection)
             msg = f"Failed to connect to SMTP server {self._config.host}:{self._config.port}"
             if not self.fail_silently:
                 raise EmailConnectionError(msg) from exc
             return False
         except EmailAuthenticationError:
+            self._abort_connection(connection)
             if not self.fail_silently:
                 raise
             return False
         except Exception as exc:
-            self._connection = None
+            self._abort_connection(connection)
             msg = f"SMTP connection error: {exc}"
             if not self.fail_silently:
                 raise EmailConnectionError(msg) from exc
             return False
 
+        self._connection = connection
         return True
 
     async def close(self) -> None:
-        """Close the connection to the SMTP server."""
+        """Close the active SMTP connection."""
         if self._connection is not None:
             try:
                 await self._connection.quit()
@@ -169,25 +138,23 @@ class SMTPBackend(BaseEmailBackend):
                 self._connection = None
 
     async def send_messages(self, messages: list["EmailMessage"]) -> int:
-        """Send messages via SMTP.
-
-        If not already connected, opens a connection for the duration
-        of the send operation.
+        """Send messages via SMTP, opening a temporary connection if needed.
 
         Args:
-            messages: List of EmailMessage instances to send.
+            messages: List of messages to send.
 
         Returns:
             Number of messages successfully sent.
 
         Raises:
-            EmailDeliveryError: If sending fails and fail_silently is False.
+            EmailDeliveryError: If sending fails and ``fail_silently`` is ``False``.
         """
         if not messages:
             return 0
 
-        # Use context manager pattern if not already connected
         new_connection = await self.open()
+        if self._connection is None:
+            return 0
 
         try:
             num_sent = 0
@@ -200,20 +167,28 @@ class SMTPBackend(BaseEmailBackend):
                         msg = f"Failed to send email to {message.to}"
                         raise EmailDeliveryError(msg) from exc
             return num_sent
-
         finally:
             if new_connection:
                 await self.close()
 
+    async def _connect_and_authenticate(self, connection: "aiosmtplib.SMTP", aiosmtplib_mod: Any) -> None:
+        """Connect, optionally upgrade via STARTTLS, and authenticate an SMTP socket."""
+        await connection.connect()
+
+        if self._config.use_tls and not self._config.use_ssl:
+            await connection.starttls()
+
+        if self._config.oauth2_token_provider is not None:
+            await self._authenticate_xoauth2(connection)
+        elif self._config.username and self._config.password:
+            try:
+                await connection.login(self._config.username, self._config.password)
+            except aiosmtplib_mod.SMTPAuthenticationError as exc:
+                msg = f"SMTP authentication failed for {self._config.username}"
+                raise EmailAuthenticationError(msg) from exc
+
     async def _send_message(self, message: "EmailMessage") -> None:
-        """Send a single message.
-
-        Args:
-            message: The email message to send.
-
-        Raises:
-            RuntimeError: If connection is not established.
-        """
+        """Send a single message over the active SMTP connection."""
         if self._connection is None:
             msg = "SMTP connection not established"
             raise RuntimeError(msg)
@@ -221,47 +196,33 @@ class SMTPBackend(BaseEmailBackend):
         email_msg = self._build_message(message)
         await self._connection.send_message(email_msg)
 
-    def _build_message(self, message: "EmailMessage") -> StdEmailMessage:
-        """Convert EmailMessage to stdlib EmailMessage.
+    def _build_message(self, message: "EmailMessage") -> "StdEmailMessage":
+        """Convert :class:`EmailMessage` to stdlib RFC 5322 ``EmailMessage``."""
+        return self._build_mime_message(message, include_bcc=True)
 
-        Args:
-            message: Our EmailMessage instance.
+    async def _authenticate_xoauth2(self, connection: "aiosmtplib.SMTP") -> None:
+        """Authenticate using SASL ``XOAUTH2`` with ``oauth2_token_provider``."""
+        if not self._config.username:
+            msg = "SMTP XOAUTH2 authentication requires username to be set"
+            raise EmailAuthenticationError(msg)
+        provider = self._config.oauth2_token_provider
+        if provider is None:
+            return
+        token = await self._resolve_token_provider(provider)
+        if not token:
+            msg = f"SMTP XOAUTH2 token provider returned an empty token for {self._config.username}"
+            raise EmailAuthenticationError(msg)
+        auth_bytes = f"user={self._config.username}\x01auth=Bearer {token}\x01\x01".encode()
+        encoded = base64.b64encode(auth_bytes)
+        response = await connection.execute_command(b"AUTH", b"XOAUTH2", encoded)
+        code = response.code if hasattr(response, "code") else response[0]
+        detail = response.message if hasattr(response, "message") else response[1]
+        if code != _SMTP_AUTH_SUCCESS:
+            msg = f"SMTP XOAUTH2 authentication failed for {self._config.username} ({code}): {detail}"
+            raise EmailAuthenticationError(msg)
 
-        Returns:
-            Standard library EmailMessage instance.
-        """
-        msg = StdEmailMessage()
-        msg["Subject"] = message.subject
-        _, _, from_formatted = self._resolve_from(message)
-        msg["From"] = from_formatted
-        msg["To"] = ", ".join(message.to)
-
-        if message.cc:
-            msg["Cc"] = ", ".join(message.cc)
-        if message.bcc:
-            msg["Bcc"] = ", ".join(message.bcc)
-        if message.reply_to:
-            msg["Reply-To"] = ", ".join(message.reply_to)
-
-        for key, value in message.headers.items():
-            msg[key] = value
-
-        # Set plain text body
-        msg.set_content(message.body)
-
-        # Add HTML alternative if present
-        for content, mimetype in message.alternatives:
-            if mimetype == "text/html":
-                msg.add_alternative(content, subtype="html")
-
-        # Add attachments
-        for filename, attach_content, mimetype in message.attachments:
-            maintype, subtype = mimetype.split("/", 1)
-            msg.add_attachment(
-                attach_content,
-                maintype=maintype,
-                subtype=subtype,
-                filename=filename,
-            )
-
-        return msg
+    @staticmethod
+    def _abort_connection(connection: "aiosmtplib.SMTP") -> None:
+        """Best-effort close of a half-open SMTP transport."""
+        with suppress(Exception):
+            connection.close()

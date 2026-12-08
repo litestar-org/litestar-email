@@ -6,4 +6,6 @@ Usage
 
    quickstart
    backends
+   templates
+   extensions
    testing

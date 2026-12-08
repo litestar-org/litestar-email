@@ -1,25 +1,9 @@
 """HTTP transport layer for API-based email backends.
 
-This package provides pluggable HTTP transport implementations for email backends
-that communicate via HTTP APIs (Resend, SendGrid, Mailgun, SES).
-
-The default transport is httpx, which is bundled with Litestar. Users can opt
-into aiohttp for applications that already use it, or provide custom transport
-implementations.
-
-Example:
-    Using the default httpx transport::
-
-        from litestar_email.transports import get_transport
-
-        transport = get_transport()  # Returns HttpxTransport
-        await transport.open(headers={"Authorization": "Bearer xxx"})
-        response = await transport.post(url, json=payload)
-        await transport.close()
-
-    Using aiohttp transport::
-
-        transport = get_transport("aiohttp")
+Provides pluggable async HTTP transport implementations for backends that
+communicate over HTTP APIs (Resend, SendGrid, Mailgun, SES, Gmail). The default
+transport uses ``httpx2``; applications already depending on ``aiohttp`` can opt
+into ``http_transport="aiohttp"`` or supply a custom :class:`HTTPTransport`.
 """
 
 from typing import TYPE_CHECKING
@@ -29,43 +13,40 @@ from litestar_email.transports.factory import get_transport
 
 if TYPE_CHECKING:
     from litestar_email.transports.aiohttp import AiohttpResponse, AiohttpTransport
-    from litestar_email.transports.httpx import HttpxResponse, HttpxTransport
+    from litestar_email.transports.httpx2 import Httpx2Response, Httpx2Transport
 
 __all__ = (
     "AiohttpResponse",
     "AiohttpTransport",
     "HTTPResponse",
     "HTTPTransport",
-    "HttpxResponse",
-    "HttpxTransport",
+    "Httpx2Response",
+    "Httpx2Transport",
     "get_transport",
 )
 
 
 def __getattr__(name: str) -> object:
-    """Lazy import for transport implementations.
-
-    Loads transport classes only when accessed so optional HTTP-client dependencies
-    are not imported at package import time.
+    """Lazily import concrete transport and response classes.
 
     Args:
-        name: The attribute name to look up.
+        name: Attribute name to resolve.
 
     Returns:
-        The requested transport class.
+        The requested transport or response class.
 
     Raises:
-        AttributeError: If the attribute is not a known transport class.
+        AttributeError: If ``name`` is not exported by this package.
     """
-    if name == "HttpxTransport":
-        from litestar_email.transports.httpx import HttpxTransport
+    if name == "Httpx2Transport":
+        from litestar_email.transports.httpx2 import Httpx2Transport
 
-        return HttpxTransport
+        return Httpx2Transport
 
-    if name == "HttpxResponse":
-        from litestar_email.transports.httpx import HttpxResponse
+    if name == "Httpx2Response":
+        from litestar_email.transports.httpx2 import Httpx2Response
 
-        return HttpxResponse
+        return Httpx2Response
 
     if name == "AiohttpTransport":
         from litestar_email.transports.aiohttp import AiohttpTransport

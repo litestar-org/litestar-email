@@ -24,7 +24,11 @@ class EmailPlugin(InitPluginProtocol):
         Basic plugin configuration::
 
             from litestar import Litestar
-            from litestar_email import EmailConfig, EmailPlugin, SMTPConfig
+            from litestar_email import (
+                EmailConfig,
+                EmailPlugin,
+                SMTPConfig,
+            )
 
             email_config = EmailConfig(
                 backend=SMTPConfig(host="localhost", port=1025),
@@ -37,16 +41,27 @@ class EmailPlugin(InitPluginProtocol):
             from litestar import get
             from litestar_email import EmailMessage, EmailService
 
+
             @get("/welcome/{email:str}")
-            async def send_welcome(email: str, mailer: EmailService) -> dict[str, str]:
+            async def send_welcome(
+                email: str, mailer: EmailService
+            ) -> dict[str, str]:
                 await mailer.send_message(
-                    EmailMessage(subject="Welcome!", body="Thanks for signing up.", to=[email]),
+                    EmailMessage(
+                        subject="Welcome!",
+                        body="Thanks for signing up.",
+                        to=[email],
+                    )
                 )
                 return {"status": "sent"}
 
         Standalone usage with context manager::
 
-            from litestar_email import EmailConfig, EmailMessage, SMTPConfig
+            from litestar_email import (
+                EmailConfig,
+                EmailMessage,
+                SMTPConfig,
+            )
 
             config = EmailConfig(
                 backend=SMTPConfig(host="localhost", port=1025),
@@ -55,7 +70,11 @@ class EmailPlugin(InitPluginProtocol):
 
             async with config.provide_service() as mailer:
                 await mailer.send_message(
-                    EmailMessage(subject="Hello", body="World", to=["user@example.com"]),
+                    EmailMessage(
+                        subject="Hello",
+                        body="World",
+                        to=["user@example.com"],
+                    )
                 )
 
         Using with event listeners::
@@ -95,11 +114,7 @@ class EmailPlugin(InitPluginProtocol):
 
     @property
     def config(self) -> "EmailConfig":
-        """Return the plugin configuration.
-
-        Returns:
-            The email configuration instance.
-        """
+        """Plugin configuration."""
         return self._config
 
     def get_service(self, state: "State | None" = None) -> "EmailService":
@@ -113,10 +128,7 @@ class EmailPlugin(InitPluginProtocol):
         """
         return self._config.get_service(state)
 
-    def get_backend(
-        self,
-        fail_silently: bool | None = None,
-    ) -> "BaseEmailBackend":
+    def get_backend(self, fail_silently: bool | None = None) -> "BaseEmailBackend":
         """Return a backend instance configured for this plugin.
 
         Args:

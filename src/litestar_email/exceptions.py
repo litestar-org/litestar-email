@@ -146,6 +146,7 @@ class MissingDependencyError(EmailError, ImportError):
 
             try:
                 from litestar_email.backends.smtp import SMTPBackend
+
                 backend = SMTPBackend(config=config)
             except MissingDependencyError as e:
                 logger.error(f"Missing dependency: {e}")
@@ -164,5 +165,5 @@ class MissingDependencyError(EmailError, ImportError):
         super().__init__(
             f"Package {package!r} is not installed but required. You can install it by running "
             f"'pip install litestar-email[{install_name}]' to install litestar-email with the required extra "
-            f"or 'pip install {install_name}' to install the package separately"
+            f"or 'pip install {package}' to install the package separately"
         )
