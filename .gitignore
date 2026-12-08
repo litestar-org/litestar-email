@@ -36,8 +36,6 @@ setup.py
 .todos
 .tmp
 
-specs/archive
-
 # Beads / Dolt files (added by bd init)
 .dolt/
 *.db
