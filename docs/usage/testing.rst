@@ -1,254 +1,148 @@
 Testing Email Functionality
 ===========================
 
-litestar-email provides tools for testing email functionality in your application.
+``litestar-email`` provides built-in backends and native ``httpx2.MockTransport`` injection so tests stay fast and isolated.
 
 InMemoryBackend
 ---------------
 
-The ``InMemoryBackend`` stores all sent emails in a class-level list, perfect
-for unit testing:
+:class:`~litestar_email.backends.memory.InMemoryBackend` stores sent messages in a class-level ``outbox`` list:
 
 .. code-block:: python
 
     import pytest
-    from litestar_email import EmailMessage
     from litestar_email.backends import InMemoryBackend
 
     @pytest.fixture(autouse=True)
-    def clear_outbox():
-        """Clear the email outbox before each test."""
+    def clear_outbox() -> None:
         InMemoryBackend.clear()
 
-    async def test_sends_welcome_email():
-        # ... code that sends an email ...
-
-        # Verify email was sent
+    async def test_sends_welcome_email() -> None:
         assert len(InMemoryBackend.outbox) == 1
-
-        email = InMemoryBackend.outbox[0]
-        assert email.subject == "Welcome!"
-        assert "user@example.com" in email.to
+        assert InMemoryBackend.outbox[0].subject == "Welcome"
 
 ConsoleBackend
 --------------
 
-The ``ConsoleBackend`` prints emails to stdout (or a custom stream), useful
-for development and debugging:
+Capture formatted plain-text output with ``io.StringIO``:
 
 .. code-block:: python
 
     from io import StringIO
+    from litestar_email import EmailMessage
     from litestar_email.backends import ConsoleBackend
 
-    # Capture output for testing
     stream = StringIO()
     backend = ConsoleBackend(stream=stream)
+    await backend.send_messages([EmailMessage(subject="Welcome", body="Hi", to=["u@example.com"])])
+    assert "Welcome" in stream.getvalue()
 
-    await backend.send_messages([message])
+FileBackend
+-----------
 
-    output = stream.getvalue()
-    assert "Welcome!" in output
+Write inspectable RFC 5322 ``.eml`` or ``.txt`` files into pytest's ``tmp_path``:
+
+.. code-block:: python
+
+    import email
+    from pathlib import Path
+    from litestar_email import EmailConfig, EmailMessage, FileConfig
+
+    async def test_writes_eml(tmp_path: Path) -> None:
+        config = EmailConfig(backend=FileConfig(path=tmp_path), from_email="noreply@example.com")
+        async with config.provide_service() as mailer:
+            await mailer.send_message(EmailMessage(subject="Receipt", body="Paid", to=["u@example.com"]))
+
+        files = list(tmp_path.glob("*.eml"))
+        assert len(files) == 1
+        parsed = email.message_from_bytes(files[0].read_bytes())
+        assert parsed["Subject"] == "Receipt"
+
+Mocking API Backends with ``httpx2.MockTransport``
+--------------------------------------------------
+
+Every HTTP API backend config accepts a custom ``http_transport`` class, so you can pass :class:`~litestar_email.transports.httpx2.Httpx2Transport` backed by ``httpx2.MockTransport`` without external patching libraries:
+
+.. code-block:: python
+
+    import httpx2
+    import pytest
+    from litestar_email import EmailMessage, ResendBackend, ResendConfig
+    from litestar_email.exceptions import EmailRateLimitError
+    from litestar_email.transports.httpx2 import Httpx2Transport
+
+    def mock_transport(handler) -> type[Httpx2Transport]:
+        class InjectedTransport(Httpx2Transport):
+            __slots__ = ()
+
+            def __init__(self) -> None:
+                super().__init__(transport=httpx2.MockTransport(handler))
+
+        return InjectedTransport
+
+    async def test_resend_sends_email() -> None:
+        config = ResendConfig(
+            api_key="re_test_key",
+            http_transport=mock_transport(lambda _req: httpx2.Response(200, json={"id": "msg_123"})),
+        )
+        backend = ResendBackend(config=config)
+        count = await backend.send_messages(
+            [EmailMessage(subject="Test", body="Body", from_email="s@example.com", to=["r@example.com"])]
+        )
+        assert count == 1
+
+    async def test_resend_rate_limit() -> None:
+        config = ResendConfig(
+            api_key="re_test_key",
+            http_transport=mock_transport(lambda _req: httpx2.Response(429, headers={"Retry-After": "60"})),
+        )
+        backend = ResendBackend(config=config)
+        with pytest.raises(EmailRateLimitError) as exc_info:
+            await backend.send_messages([EmailMessage(subject="Test", body="Body", to=["r@example.com"])])
+        assert exc_info.value.retry_after == 60
 
 Mailpit Integration
 -------------------
 
-`Mailpit <https://github.com/axllent/mailpit>`_ is a fake SMTP server with
-a web UI and REST API. It's ideal for integration testing.
-
-Starting Mailpit
-^^^^^^^^^^^^^^^^
-
-Using the provided container manager:
-
-.. code-block:: python
-
-    from tools.mailpit import MailpitContainer
-
-    container = MailpitContainer()
-    container.start()
-
-    # SMTP available at localhost:1025
-    # Web UI available at http://localhost:8025
-
-    container.stop()
-
-Or using Docker/Podman directly:
+`Mailpit <https://github.com/axllent/mailpit>`_ provides a local SMTP server (port ``1025``) with a web UI and REST API (port ``8025``).
 
 .. code-block:: bash
 
-    # Start Mailpit
-    docker run -d --name mailpit -p 1025:1025 -p 8025:8025 axllent/mailpit
+    make start-mail
+    make stop-mail
+    make mail-logs
 
-    # Stop Mailpit
-    docker stop mailpit && docker rm mailpit
-
-Using Make targets:
-
-.. code-block:: bash
-
-    make start-mail   # Start Mailpit container
-    make stop-mail    # Stop and remove container
-    make mail-logs    # View container logs
-
-Pytest Fixtures
-^^^^^^^^^^^^^^^
-
-Example fixtures for integration tests:
+Configure :class:`~litestar_email.config.EmailConfig` by passing :class:`~litestar_email.config.SMTPConfig` as ``backend``:
 
 .. code-block:: python
 
     import pytest
+    from litestar_email import EmailConfig, EmailMessage, SMTPConfig
     from tools.mailpit import MailpitContainer
-    from litestar_email.config import EmailConfig, SMTPConfig
 
     @pytest.fixture(scope="session")
-    def mailpit():
-        """Provide Mailpit container for SMTP tests."""
+    def mailpit() -> MailpitContainer:
         container = MailpitContainer()
         if not container.is_available:
             pytest.skip("Docker/Podman not available")
-
         container.start()
         yield container
         container.stop()
 
     @pytest.fixture
-    def smtp_config(mailpit):
-        """Provide SMTP config for Mailpit."""
-        return SMTPConfig(
-            host=mailpit.smtp_host,
-            port=mailpit.smtp_port,
-        )
-
-    @pytest.fixture
-    def email_config(smtp_config):
-        """Provide full email config."""
+    def email_config(mailpit: MailpitContainer) -> EmailConfig:
         return EmailConfig(
-            backend="smtp",
+            backend=SMTPConfig(host=mailpit.smtp_host, port=mailpit.smtp_port),
             from_email="test@example.com",
-            smtp=smtp_config,
         )
 
-    @pytest.fixture
-    def clear_mailpit(mailpit):
-        """Clear all messages before each test."""
+    async def test_smtp_sends_email(email_config: EmailConfig, mailpit: MailpitContainer) -> None:
         mailpit.clear_messages()
-        yield
-
-Integration Test Example
-^^^^^^^^^^^^^^^^^^^^^^^^
-
-.. code-block:: python
-
-    import pytest
-    from litestar_email import EmailMessage, get_backend
-
-    pytestmark = pytest.mark.anyio
-
-    async def test_smtp_sends_email(email_config, mailpit, clear_mailpit):
-        """Test that emails are actually delivered via SMTP."""
-        message = EmailMessage(
-            subject="Integration Test",
-            body="This is a test email.",
-            from_email="sender@example.com",
-            to=["recipient@example.com"],
-        )
-
-        backend = get_backend("smtp", config=email_config)
-        async with backend:
-            count = await backend.send_messages([message])
-
+        async with email_config.provide_service() as mailer:
+            count = await mailer.send_message(
+                EmailMessage(subject="Integration Test", body="Hello Mailpit", to=["recipient@example.com"])
+            )
         assert count == 1
-
-        # Verify via Mailpit API
         messages = mailpit.get_messages()
         assert len(messages) == 1
         assert messages[0]["Subject"] == "Integration Test"
-
-MailpitContainer API
-^^^^^^^^^^^^^^^^^^^^
-
-The ``MailpitContainer`` class provides:
-
-+----------------------+-------------------------------------------+
-| Method/Property      | Description                               |
-+======================+===========================================+
-| ``start()``          | Start the container                       |
-+----------------------+-------------------------------------------+
-| ``stop()``           | Stop and remove the container             |
-+----------------------+-------------------------------------------+
-| ``is_running()``     | Check if container is running             |
-+----------------------+-------------------------------------------+
-| ``is_available``     | Check if Docker/Podman is available       |
-+----------------------+-------------------------------------------+
-| ``smtp_host``        | SMTP hostname (localhost)                 |
-+----------------------+-------------------------------------------+
-| ``smtp_port``        | SMTP port (default: 1025)                 |
-+----------------------+-------------------------------------------+
-| ``web_url``          | Web UI URL (http://localhost:8025)        |
-+----------------------+-------------------------------------------+
-| ``clear_messages()`` | Delete all messages via API               |
-+----------------------+-------------------------------------------+
-| ``get_messages()``   | Retrieve all messages via API             |
-+----------------------+-------------------------------------------+
-
-Mocking API Backends
---------------------
-
-For Resend and SendGrid backends, use ``respx`` to mock HTTP responses:
-
-.. code-block:: python
-
-    import httpx
-    import pytest
-    import respx
-    from litestar_email import EmailMessage
-    from litestar_email.backends.resend import RESEND_API_URL, ResendBackend
-    from litestar_email.config import ResendConfig
-
-    pytestmark = pytest.mark.anyio
-
-    @respx.mock
-    async def test_resend_sends_email():
-        """Test Resend backend with mocked API."""
-        # Mock successful response
-        respx.post(RESEND_API_URL).mock(
-            return_value=httpx.Response(200, json={"id": "msg_123"})
-        )
-
-        config = ResendConfig(api_key="re_test_key")
-        backend = ResendBackend(config=config)
-
-        message = EmailMessage(
-            subject="Test",
-            body="Body",
-            from_email="sender@example.com",
-            to=["recipient@example.com"],
-        )
-
-        count = await backend.send_messages([message])
-        assert count == 1
-
-    @respx.mock
-    async def test_resend_rate_limit():
-        """Test rate limit handling."""
-        from litestar_email.exceptions import EmailRateLimitError
-
-        respx.post(RESEND_API_URL).mock(
-            return_value=httpx.Response(429, headers={"Retry-After": "60"})
-        )
-
-        config = ResendConfig(api_key="re_test_key")
-        backend = ResendBackend(config=config)
-
-        message = EmailMessage(
-            subject="Test",
-            body="Body",
-            to=["test@example.com"],
-        )
-
-        with pytest.raises(EmailRateLimitError) as exc_info:
-            await backend.send_messages([message])
-
-        assert exc_info.value.retry_after == 60

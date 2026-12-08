@@ -1,4 +1,18 @@
-# litestar-email
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/litestar-org/branding/main/assets/projects/litestar-email/svg/banner-inline-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/litestar-org/branding/main/assets/projects/litestar-email/svg/banner-inline-light.svg" />
+    <img alt="Litestar Email" src="https://raw.githubusercontent.com/litestar-org/branding/main/assets/projects/litestar-email/svg/banner-inline-light.svg" width="640" />
+  </picture>
+
+  <p>
+    <a href="https://github.com/litestar-org/litestar-email/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/litestar-org/litestar-email/ci.yml?labelColor=202235&logo=github&logoColor=edb641&label=CI" alt="CI Status" /></a>
+    <a href="https://github.com/litestar-org/litestar-email/actions/workflows/docs.yml"><img src="https://img.shields.io/github/actions/workflow/status/litestar-org/litestar-email/docs.yml?labelColor=202235&logo=github&logoColor=edb641&label=Docs" alt="Docs Status" /></a>
+    <a href="https://pypi.org/project/litestar-email/"><img src="https://img.shields.io/pypi/v/litestar-email?labelColor=202235&color=edb641&logo=python&logoColor=edb641" alt="PyPI Version" /></a>
+    <a href="https://pypi.org/project/litestar-email/"><img src="https://img.shields.io/pypi/pyversions/litestar-email?labelColor=202235&color=edb641&logo=python&logoColor=edb641" alt="Supported Python Versions" /></a>
+    <a href="https://github.com/litestar-org/litestar-email/blob/main/LICENSE"><img src="https://img.shields.io/pypi/l/litestar-email?labelColor=202235&color=edb641" alt="License" /></a>
+  </p>
+</div>
 
 Email support for Litestar applications. This plugin provides a pluggable email backend
 system for sending transactional emails with support for multiple providers.
@@ -6,25 +20,36 @@ system for sending transactional emails with support for multiple providers.
 ## Installation
 
 ```bash
+uv add litestar-email
+# or
 pip install litestar-email
 ```
 
-For production backends, install with the appropriate extra:
+Install optional extras for the transports, backends, and integrations you need:
 
 ```bash
-# SMTP backend
-pip install litestar-email[smtp]
+# Default HTTP transport for API backends (Resend, SendGrid, Mailgun, SES, Gmail)
+pip install "litestar-email[httpx2]"
 
-# Amazon SES backend (adds botocore for SigV4 signing)
-pip install litestar-email[ses]
+# Alternative HTTP transport
+pip install "litestar-email[aiohttp]"
 
-# aiohttp transport (alternative to httpx for API backends)
-pip install litestar-email[aiohttp]
+# Async SMTP backend (STARTTLS, SSL, SASL XOAUTH2)
+pip install "litestar-email[smtp]"
+
+# Amazon SES API v2 backend (adds botocore for SigV4 signing)
+pip install "litestar-email[ses,httpx2]"
+
+# Gmail REST API v1 with Google ADC / Workspace delegation
+pip install "litestar-email[google,httpx2]"
+
+# Optional integrations
+pip install "litestar-email[dishka]"
+pip install "litestar-email[queues]"
+pip install "litestar-email[security]"
 ```
 
-> **Note**: API backends (Resend, SendGrid, Mailgun, SES) use `httpx` which is bundled with Litestar.
-> No extra HTTP transport installation is needed. SES additionally requires the `[ses]` extra
-> for AWS Signature Version 4 signing.
+Requires Python `3.11`–`3.15` and Litestar `>=2.24.0`.
 
 ## Usage
 
@@ -32,7 +57,6 @@ pip install litestar-email[aiohttp]
 from litestar import Litestar
 from litestar_email import EmailConfig, EmailPlugin
 
-# Development: console output
 config = EmailConfig(
     backend="console",
     from_email="noreply@example.com",
@@ -61,7 +85,7 @@ app = Litestar(plugins=[EmailPlugin(config=config)])
 from litestar_email import EmailMessage
 
 message = EmailMessage(
-    subject="Welcome!",
+    subject="Welcome",
     body="Thanks for signing up.",
     to=["user@example.com"],
 )
@@ -70,12 +94,11 @@ async with config.provide_service() as mailer:
     await mailer.send_message(message)
 ```
 
-If ``message.from_email`` is omitted, the service uses ``config.from_email`` and
-``config.from_name`` as defaults.
+If `message.from_email` is omitted, the service uses `config.from_email` and `config.from_name` as defaults. Set `enabled=False` on `EmailConfig` to turn sends into no-ops without opening backend connections.
 
 ### Dependency Injection
 
-The plugin registers a ``mailer`` dependency for handlers by default:
+The plugin registers an async-generator `mailer` dependency for handlers and controller methods:
 
 ```python
 from litestar import get
@@ -83,150 +106,76 @@ from litestar_email import EmailMessage, EmailService
 
 @get("/welcome/{email:str}")
 async def send_welcome(email: str, mailer: EmailService) -> dict[str, str]:
-    message = EmailMessage(
-        subject="Welcome!",
-        body="Thanks for signing up.",
-        to=[email],
+    await mailer.send_message(
+        EmailMessage(subject="Welcome", body="Thanks for signing up.", to=[email]),
     )
-    await mailer.send_message(message)
     return {"status": "sent"}
 ```
 
-This works for both router handlers and controller methods the same way, since the dependency is registered on the app.
+Inside a request or `async with config.provide_service()`, the backend connection opens lazily on the first non-empty send, is reused for subsequent sends in that scope, and closes on exit.
 
-If you need a service outside of Litestar (e.g., for a worker), use
-``config.get_service()`` for a one-off instance or ``config.provide_service()``
-for batch sending.
-
-### Events and Listeners
-
-Event listeners in Litestar execute outside request context and cannot receive
-DI-injected dependencies. Pass the mailer explicitly:
-
-```python
-from litestar import Litestar, get
-from litestar.events import listener
-from litestar_email import EmailConfig, EmailMessage, EmailPlugin, EmailService, SMTPConfig
-
-config = EmailConfig(
-    backend=SMTPConfig(host="localhost", port=1025),
-    from_email="noreply@example.com",
-    from_name="My App",
-)
-
-@get("/register/{email:str}")
-async def register(email: str, mailer: EmailService) -> dict[str, str]:
-    # Pass the DI-injected mailer to the event
-    request.app.emit("user.registered", email, mailer=mailer)
-    return {"status": "queued"}
-
-@listener("user.registered")
-async def on_user_registered(email: str, mailer: EmailService) -> None:
-    # mailer is passed explicitly from emit(), not injected via DI
-    await mailer.send_message(
-        EmailMessage(subject="Welcome!", body="Thanks for signing up.", to=[email]),
-    )
-
-app = Litestar(
-    plugins=[EmailPlugin(config=config)],
-    listeners=[on_user_registered],
-)
-```
-
-You can override the dependency and state keys via ``EmailConfig`` if needed:
-``email_service_dependency_key="email_service"`` and ``email_service_state_key="email_service"``.
-
-### Standalone (No Litestar)
-
-Use the config helpers directly without Litestar:
-
-```python
-from litestar_email import EmailConfig, EmailMessage, SMTPConfig
-
-config = EmailConfig(
-    backend=SMTPConfig(host="localhost", port=1025),
-    from_email="noreply@example.com",
-)
-message = EmailMessage(
-    subject="Hello!",
-    body="This is a standalone send.",
-    to=["user@example.com"],
-)
-
-async with config.provide_service() as mailer:
-    await mailer.send_message(message)
-```
-
-For batch sends, use the context manager to reuse the connection:
-
-```python
-async with config.provide_service() as mailer:
-    await mailer.send_messages([message1, message2, message3])
-```
-
-### HTML Email
+### HTML Email & Templates
 
 ```python
 from litestar_email import EmailMultiAlternatives
 
 message = EmailMultiAlternatives(
-    subject="Welcome!",
-    body="Thanks for signing up.",  # Plain text fallback
-    html_body="<h1>Welcome!</h1><p>Thanks for signing up.</p>",
+    subject="Welcome",
+    body="Thanks for signing up.",
+    html_body="<h1>Welcome</h1><p>Thanks for signing up.</p>",
     to=["user@example.com"],
 )
 ```
 
-## Available Backends
-
-| Backend | Config Class | Use Case |
-|---------|--------------|----------|
-| `console` | - | Development (prints to stdout) |
-| `memory` | - | Testing (stores in memory) |
-| `smtp` | `SMTPConfig` | Production SMTP servers |
-| `resend` | `ResendConfig` | Resend HTTP API |
-| `sendgrid` | `SendGridConfig` | SendGrid HTTP API |
-| `mailgun` | `MailgunConfig` | Mailgun HTTP API |
-| `ses` | `SESConfig` | Amazon SES API v2 (SigV4-signed) |
-
-API backends (Resend, SendGrid, Mailgun, SES) support configurable HTTP transports:
+For file-backed templates with automatic HTML escaping, URL scheme validation, aliases, and plain-text conversion, use `TemplateRenderer`:
 
 ```python
-from litestar_email import ResendConfig
+from pathlib import Path
+from litestar_email import TemplateRenderer
 
-# Default: uses httpx (bundled with Litestar)
-config = ResendConfig(api_key="re_xxx...")
-
-# Alternative: use aiohttp
-config = ResendConfig(api_key="re_xxx...", http_transport="aiohttp")
+renderer = TemplateRenderer(Path("templates"), url_keys={"VERIFY_URL"})
+message = renderer.render_message(
+    "welcome",
+    subject="Welcome",
+    to=["user@example.com"],
+    context={"USER_NAME": "Ada", "VERIFY_URL": "https://app.example.com/verify"},
+)
 ```
 
-## Testing
+### Message Serialization & Optional Extensions
 
-The `InMemoryBackend` is designed for testing:
+`EmailMessage.to_dict()` and `EmailMessage.from_dict()` produce JSON-safe payloads (with base64-encoded binary attachments) suitable for workers and outbox tables. Optional subpackages live under `litestar_email.extensions`:
+
+- `litestar_email.extensions.dishka` (`[dishka]`): `EmailProvider` for `Scope.APP` config/renderer and `Scope.REQUEST` `EmailService`.
+- `litestar_email.extensions.queues` (`[queues]`): `create_send_email_task()` and `enqueue_email()` with exponential retry backoff and `EmailAuthenticationError` mapped to `NonRetryableError`.
+- `litestar_email.extensions.security` (`[security]`): `SecurityEmailDispatcher` adapting `NotificationCommand` to `TemplateRenderer` + `EmailService` or an async `enqueue` hook.
+
+## Available Backends
+
+| Backend | Config Class | Extra | Use Case |
+|---|---|---|---|
+| `console` | - | - | Development (prints to stdout/stream) |
+| `memory` | - | - | Testing (stores in class-level outbox) |
+| `file` | `FileConfig` | - | Development (unique `.eml` / `.txt` files) |
+| `smtp` | `SMTPConfig` | `smtp` | SMTP servers, Workspace relay, SASL `XOAUTH2` |
+| `gmail` | `GmailConfig` | `httpx2` / `google` | Gmail REST API v1 (send or create drafts) |
+| `resend` | `ResendConfig` | `httpx2` / `aiohttp` | Resend HTTP API |
+| `sendgrid` | `SendGridConfig` | `httpx2` / `aiohttp` | SendGrid v3 HTTP API |
+| `mailgun` | `MailgunConfig` | `httpx2` / `aiohttp` | Mailgun HTTP API (US / EU) |
+| `ses` | `SESConfig` | `ses` + HTTP extra | Amazon SES API v2 (`Simple` and `Raw` MIME) |
+
+API backends accept `http_transport="httpx2"` (default), `http_transport="aiohttp"`, or a custom `HTTPTransport` subclass (such as `Httpx2Transport(transport=httpx2.MockTransport(...))` in tests).
+
+## Testing
 
 ```python
 from litestar_email.backends import InMemoryBackend
 
-def test_sends_welcome_email():
+def test_sends_welcome_email() -> None:
     InMemoryBackend.clear()
-
-    # ... code that sends email ...
-
+    ...
     assert len(InMemoryBackend.outbox) == 1
-    assert InMemoryBackend.outbox[0].subject == "Welcome!"
-```
-
-If you need direct backend access in tests, use ``config.get_backend()``:
-
-```python
-from litestar_email import EmailConfig, EmailMessage
-
-config = EmailConfig(backend="memory")
-backend = config.get_backend()
-
-message = EmailMessage(subject="Hello", body="Body", to=["user@example.com"])
-await backend.send_messages([message])
+    assert InMemoryBackend.outbox[0].subject == "Welcome"
 ```
 
 ## Development
@@ -234,8 +183,9 @@ await backend.send_messages([message])
 ```bash
 make install    # Install dependencies
 make test       # Run tests
-make lint       # Run linting
-make check-all  # Run all checks
+make lint       # Run prek, mypy, pyright, slotscheck, and zizmor
+make docs       # Build Sphinx documentation
+make check-all  # Run lint and test suite
 ```
 
 ## License

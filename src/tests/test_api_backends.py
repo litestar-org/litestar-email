@@ -1,150 +1,123 @@
 """Tests for API-based email backends (Resend, SendGrid, Mailgun)."""
 
-import httpx
+import json
+from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime
+from typing import Any
+from unittest.mock import MagicMock
+from urllib.parse import unquote
+
+import httpx2
 import pytest
-import respx
+
+from litestar_email import EmailConfig, EmailMessage, get_backend, list_backends
+from litestar_email.backends.base import BaseEmailBackend
+from litestar_email.backends.mailgun import MailgunBackend
+from litestar_email.backends.resend import RESEND_API_URL, ResendBackend
+from litestar_email.backends.sendgrid import SENDGRID_API_URL, SendGridBackend
+from litestar_email.backends.smtp import SMTPBackend
+from litestar_email.config import MailgunConfig, ResendConfig, SendGridConfig, SMTPConfig
+from litestar_email.exceptions import (
+    EmailAuthenticationError,
+    EmailDeliveryError,
+    EmailRateLimitError,
+    MissingDependencyError,
+)
+from litestar_email.transports.httpx2 import Httpx2Transport
+from litestar_email.utils import dependencies
 
 pytestmark = pytest.mark.anyio
 
 
-# ==============================================================================
-# Resend Backend Tests
-# ==============================================================================
+def _mock_transport(handler: Any) -> type[Httpx2Transport]:
+    """Return an ``Httpx2Transport`` subclass backed by ``httpx2.MockTransport``."""
+
+    class _InjectedTransport(Httpx2Transport):
+        __slots__ = ()
+
+        def __init__(self) -> None:
+            super().__init__(transport=httpx2.MockTransport(handler))
+
+    return _InjectedTransport
 
 
-def test_resend_backend_requires_httpx(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Test that ResendBackend raises MissingDependencyError if httpx is not installed."""
-    from litestar_email.exceptions import MissingDependencyError
-    from litestar_email.utils import dependencies
-
-    # Mock module_available to return False for httpx
-    monkeypatch.setattr(dependencies, "_dependency_cache", {"httpx": False})
-
-    with pytest.raises(MissingDependencyError, match="httpx"):
-        from litestar_email.backends.resend import ResendBackend
-
-        ResendBackend()
-
-    # Restore cache
-    monkeypatch.setattr(dependencies, "_dependency_cache", {})
+@pytest.mark.parametrize(
+    ("raw_header", "expected"),
+    [(None, None), ("", None), ("   ", None), ("60", 60), ("0", 0), ("-5", 0), ("2.3", 3), ("invalid-date", None)],
+)
+def test_parse_retry_after_values(raw_header: str | None, expected: int | None) -> None:
+    """Test Retry-After header parsing for numeric, empty, negative, float, and invalid values."""
+    assert BaseEmailBackend._parse_retry_after(raw_header) == expected
 
 
-def test_resend_backend_default_config() -> None:
-    """Test ResendBackend uses default config when none provided."""
-    from litestar_email.backends.resend import ResendBackend
-
-    backend = ResendBackend()
-    assert backend._config.api_key == ""
-    assert backend._config.timeout == 30
-
-
-def test_resend_backend_custom_config() -> None:
-    """Test ResendBackend accepts custom config."""
-    from litestar_email.backends.resend import ResendBackend
-    from litestar_email.config import ResendConfig
-
-    config = ResendConfig(api_key="re_xxx", timeout=60)
-    backend = ResendBackend(config=config)
-    assert backend._config.api_key == "re_xxx"
-    assert backend._config.timeout == 60
+def test_parse_retry_after_http_date() -> None:
+    """Test Retry-After header parsing for RFC 9110 HTTP-date strings."""
+    future = datetime.now(UTC) + timedelta(seconds=45)
+    parsed = BaseEmailBackend._parse_retry_after(format_datetime(future, usegmt=True))
+    assert parsed is not None
+    assert 40 <= parsed <= 46
 
 
-async def test_resend_backend_open_returns_false_when_connected() -> None:
-    """Test that open() returns False if already connected."""
-    from unittest.mock import MagicMock
+@pytest.mark.parametrize(
+    ("backend_cls", "config_cls"),
+    [(ResendBackend, ResendConfig), (SendGridBackend, SendGridConfig), (MailgunBackend, MailgunConfig)],
+)
+def test_api_backends_require_configured_transport(
+    monkeypatch: pytest.MonkeyPatch, backend_cls: type[Any], config_cls: type[Any]
+) -> None:
+    """Test API backends fail fast when configured httpx2 or aiohttp extra is absent."""
+    monkeypatch.setattr(dependencies, "_dependency_cache", {"httpx2": False, "aiohttp": True})
+    with pytest.raises(MissingDependencyError, match="httpx2"):
+        backend_cls()
 
-    from litestar_email.backends.resend import ResendBackend
-    from litestar_email.config import ResendConfig
-
-    config = ResendConfig(api_key="re_xxx")
-    backend = ResendBackend(config=config)
-    backend._transport = MagicMock()
-
-    result = await backend.open()
-    assert result is False
+    monkeypatch.setattr(dependencies, "_dependency_cache", {"httpx2": True, "aiohttp": False})
+    with pytest.raises(MissingDependencyError, match="aiohttp"):
+        backend_cls(config=config_cls(http_transport="aiohttp"))
 
 
-async def test_resend_backend_open_creates_transport() -> None:
-    """Test that open() creates a new HTTP transport."""
-    from litestar_email.backends.resend import ResendBackend
-    from litestar_email.config import ResendConfig
+def test_resend_backend_config_defaults_and_custom() -> None:
+    """Test ResendBackend uses defaults and accepts custom config."""
+    default_backend = ResendBackend()
+    assert not default_backend._config.api_key
+    assert default_backend._config.timeout == 30
 
-    config = ResendConfig(api_key="re_xxx")
-    backend = ResendBackend(config=config)
+    custom_backend = ResendBackend(config=ResendConfig(api_key="re_xxx", timeout=60))
+    assert custom_backend._config.api_key == "re_xxx"
+    assert custom_backend._config.timeout == 60
 
-    result = await backend.open()
-    assert result is True
+
+async def test_resend_backend_lifecycle() -> None:
+    """Test ResendBackend open, idempotent open, close, and empty send."""
+    backend = ResendBackend(config=ResendConfig(api_key="re_xxx"))
+    assert await backend.send_messages([]) == 0
+    await backend.close()
+
+    assert await backend.open() is True
     assert backend._transport is not None
+    assert await backend.open() is False
 
     await backend.close()
-
-
-async def test_resend_backend_close_when_not_connected() -> None:
-    """Test that close() does nothing when not connected."""
-    from litestar_email.backends.resend import ResendBackend
-
-    backend = ResendBackend()
-    backend._transport = None
-
-    # Should not raise
-    await backend.close()
-
-
-async def test_resend_backend_send_empty_list() -> None:
-    """Test sending empty list returns 0."""
-    from litestar_email.backends.resend import ResendBackend
-
-    backend = ResendBackend()
-    count = await backend.send_messages([])
-    assert count == 0
+    assert backend._transport is None
 
 
 async def test_resend_backend_send_message_not_connected() -> None:
-    """Test _send_message raises if not connected."""
-    from litestar_email import EmailMessage
-    from litestar_email.backends.resend import ResendBackend
-
+    """Test ResendBackend._send_message raises when transport is closed."""
     backend = ResendBackend()
-    backend._transport = None
     message = EmailMessage(subject="Test", body="Body", to=["test@example.com"])
-
     with pytest.raises(RuntimeError, match="Resend transport not initialized"):
         await backend._send_message(message)
 
 
-@respx.mock
-async def test_resend_backend_send_success() -> None:
-    """Test successful email sending via Resend API."""
-    from litestar_email import EmailMessage
-    from litestar_email.backends.resend import RESEND_API_URL, ResendBackend
-    from litestar_email.config import ResendConfig
+async def test_resend_backend_send_with_all_fields_and_content_type() -> None:
+    """Test ResendBackend sends full JSON payload including attachment content_type."""
+    captured: dict[str, Any] = {}
 
-    respx.post(RESEND_API_URL).mock(return_value=httpx.Response(200, json={"id": "msg_123"}))
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        captured["url"] = str(request.url)
+        captured["payload"] = json.loads(request.content.decode("utf-8"))
+        return httpx2.Response(200, json={"id": "msg_123"})
 
-    config = ResendConfig(api_key="re_xxx")
-    backend = ResendBackend(config=config)
-
-    message = EmailMessage(
-        subject="Test",
-        body="Body",
-        from_email="sender@example.com",
-        to=["test@example.com"],
-    )
-
-    count = await backend.send_messages([message])
-    assert count == 1
-
-
-@respx.mock
-async def test_resend_backend_send_with_all_fields() -> None:
-    """Test sending email with all optional fields."""
-    from litestar_email import EmailMessage
-    from litestar_email.backends.resend import RESEND_API_URL, ResendBackend
-    from litestar_email.config import ResendConfig
-
-    route = respx.post(RESEND_API_URL).mock(return_value=httpx.Response(200, json={"id": "msg_123"}))
-
-    config = ResendConfig(api_key="re_xxx")
+    config = ResendConfig(api_key="re_xxx", http_transport=_mock_transport(handler))
     backend = ResendBackend(config=config)
 
     message = EmailMessage(
@@ -160,15 +133,9 @@ async def test_resend_backend_send_with_all_fields() -> None:
     message.attach_alternative("<p>HTML</p>", "text/html")
     message.attach("file.txt", b"content", "text/plain")
 
-    count = await backend.send_messages([message])
-    assert count == 1
-
-    # Verify request payload
-    request = route.calls.last.request
-    import json
-
-    payload = json.loads(request.content)
-
+    assert await backend.send_messages([message]) == 1
+    assert captured["url"] == RESEND_API_URL
+    payload = captured["payload"]
     assert payload["from"] == "sender@example.com"
     assert payload["to"] == ["test@example.com"]
     assert payload["cc"] == ["cc@example.com"]
@@ -179,227 +146,98 @@ async def test_resend_backend_send_with_all_fields() -> None:
     assert payload["headers"] == {"X-Custom": "header"}
     assert len(payload["attachments"]) == 1
     assert payload["attachments"][0]["filename"] == "file.txt"
+    assert payload["attachments"][0]["content_type"] == "text/plain"
 
 
-@respx.mock
-async def test_resend_backend_uses_default_from() -> None:
-    """Test default from values are used when message lacks from_email."""
-    from litestar_email import EmailConfig, EmailMessage
-    from litestar_email.backends.resend import RESEND_API_URL
-    from litestar_email.config import ResendConfig
+async def test_resend_backend_uses_default_from_and_multiple_reply_to() -> None:
+    """Test ResendBackend resolves default sender and serializes multiple reply-to addresses."""
+    captured: dict[str, Any] = {}
 
-    route = respx.post(RESEND_API_URL).mock(return_value=httpx.Response(200, json={"id": "msg_123"}))
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        captured["payload"] = json.loads(request.content.decode("utf-8"))
+        return httpx2.Response(200, json={"id": "msg_123"})
 
     config = EmailConfig(
-        backend=ResendConfig(api_key="re_xxx"),
+        backend=ResendConfig(api_key="re_xxx", http_transport=_mock_transport(handler)),
         from_email="noreply@example.com",
         from_name="Litestar",
     )
     backend = config.get_backend()
-
     message = EmailMessage(
-        subject="Test",
-        body="Body",
-        to=["test@example.com"],
+        subject="Test", body="Body", to=["test@example.com"], reply_to=["reply1@example.com", "reply2@example.com"]
     )
 
     await backend.send_messages([message])
-
-    import json
-
-    payload = json.loads(route.calls.last.request.content)
-    assert payload["from"] == "Litestar <noreply@example.com>"
+    assert captured["payload"]["from"] == "Litestar <noreply@example.com>"
+    assert captured["payload"]["reply_to"] == ["reply1@example.com", "reply2@example.com"]
 
 
-@respx.mock
-async def test_resend_backend_rate_limit() -> None:
-    """Test rate limit error handling."""
-    from litestar_email import EmailMessage
-    from litestar_email.backends.resend import RESEND_API_URL, ResendBackend
-    from litestar_email.config import ResendConfig
-    from litestar_email.exceptions import EmailRateLimitError
-
-    respx.post(RESEND_API_URL).mock(return_value=httpx.Response(429, headers={"Retry-After": "60"}))
-
-    config = ResendConfig(api_key="re_xxx")
-    backend = ResendBackend(config=config, fail_silently=False)
-
-    message = EmailMessage(
-        subject="Test",
-        body="Body",
-        to=["test@example.com"],
+@pytest.mark.parametrize("status_code", [401, 403])
+async def test_resend_backend_auth_error(status_code: int) -> None:
+    """Test ResendBackend raises EmailAuthenticationError on 401 and 403 responses."""
+    config = ResendConfig(
+        api_key="bad", http_transport=_mock_transport(lambda _req: httpx2.Response(status_code, text="unauthorized"))
     )
+    backend = ResendBackend(config=config)
+    with pytest.raises(EmailAuthenticationError, match="Resend authentication failed"):
+        await backend.send_messages([EmailMessage(subject="s", body="b", to=["t@example.com"])])
 
+
+async def test_resend_backend_rate_limit_and_api_error() -> None:
+    """Test ResendBackend maps 429 and 400 responses without double-wrapping messages."""
+    rate_cfg = ResendConfig(
+        api_key="re_xxx",
+        http_transport=_mock_transport(lambda _req: httpx2.Response(429, headers={"Retry-After": "60"})),
+    )
     with pytest.raises(EmailRateLimitError) as exc_info:
-        await backend.send_messages([message])
-
+        await ResendBackend(config=rate_cfg).send_messages([EmailMessage(subject="s", body="b", to=["t@example.com"])])
     assert exc_info.value.retry_after == 60
 
-
-@respx.mock
-async def test_resend_backend_api_error() -> None:
-    """Test API error handling."""
-    from litestar_email import EmailMessage
-    from litestar_email.backends.resend import RESEND_API_URL, ResendBackend
-    from litestar_email.config import ResendConfig
-    from litestar_email.exceptions import EmailDeliveryError
-
-    respx.post(RESEND_API_URL).mock(return_value=httpx.Response(400, json={"message": "Invalid request"}))
-
-    config = ResendConfig(api_key="re_xxx")
-    backend = ResendBackend(config=config, fail_silently=False)
-
-    message = EmailMessage(
-        subject="Test",
-        body="Body",
-        to=["test@example.com"],
+    err_cfg = ResendConfig(
+        api_key="re_xxx",
+        http_transport=_mock_transport(lambda _req: httpx2.Response(400, json={"message": "Invalid request"})),
     )
-
-    with pytest.raises(EmailDeliveryError, match="Failed to send email"):
-        await backend.send_messages([message])
-
-
-@respx.mock
-async def test_resend_backend_multiple_reply_to() -> None:
-    """Test multiple reply-to addresses are handled correctly."""
-    from litestar_email import EmailMessage
-    from litestar_email.backends.resend import RESEND_API_URL, ResendBackend
-    from litestar_email.config import ResendConfig
-
-    route = respx.post(RESEND_API_URL).mock(return_value=httpx.Response(200, json={"id": "msg_123"}))
-
-    config = ResendConfig(api_key="re_xxx")
-    backend = ResendBackend(config=config)
-
-    message = EmailMessage(
-        subject="Test",
-        body="Body",
-        to=["test@example.com"],
-        reply_to=["reply1@example.com", "reply2@example.com"],
-    )
-
-    await backend.send_messages([message])
-
-    import json
-
-    payload = json.loads(route.calls.last.request.content)
-    assert payload["reply_to"] == ["reply1@example.com", "reply2@example.com"]
+    with pytest.raises(EmailDeliveryError, match="Resend API error: 400"):
+        await ResendBackend(config=err_cfg).send_messages([EmailMessage(subject="s", body="b", to=["t@example.com"])])
 
 
-# ==============================================================================
-# SendGrid Backend Tests
-# ==============================================================================
+def test_sendgrid_backend_config_defaults_and_custom() -> None:
+    """Test SendGridBackend uses defaults and accepts custom config."""
+    default_backend = SendGridBackend()
+    assert not default_backend._config.api_key
+    assert default_backend._config.timeout == 30
+
+    custom_backend = SendGridBackend(config=SendGridConfig(api_key="SG.xxx", timeout=60))
+    assert custom_backend._config.api_key == "SG.xxx"
+    assert custom_backend._config.timeout == 60
 
 
-def test_sendgrid_backend_requires_httpx(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Test that SendGridBackend raises MissingDependencyError if httpx is not installed."""
-    from litestar_email.exceptions import MissingDependencyError
-    from litestar_email.utils import dependencies
-
-    # Mock module_available to return False for httpx
-    monkeypatch.setattr(dependencies, "_dependency_cache", {"httpx": False})
-
-    with pytest.raises(MissingDependencyError, match="httpx"):
-        from litestar_email.backends.sendgrid import SendGridBackend
-
-        SendGridBackend()
-
-    # Restore cache
-    monkeypatch.setattr(dependencies, "_dependency_cache", {})
-
-
-def test_sendgrid_backend_default_config() -> None:
-    """Test SendGridBackend uses default config when none provided."""
-    from litestar_email.backends.sendgrid import SendGridBackend
-
-    backend = SendGridBackend()
-    assert backend._config.api_key == ""
-    assert backend._config.timeout == 30
-
-
-def test_sendgrid_backend_custom_config() -> None:
-    """Test SendGridBackend accepts custom config."""
-    from litestar_email.backends.sendgrid import SendGridBackend
-    from litestar_email.config import SendGridConfig
-
-    config = SendGridConfig(api_key="SG.xxx", timeout=60)
-    backend = SendGridBackend(config=config)
-    assert backend._config.api_key == "SG.xxx"
-    assert backend._config.timeout == 60
-
-
-async def test_sendgrid_backend_open_returns_false_when_connected() -> None:
-    """Test that open() returns False if already connected."""
-    from unittest.mock import MagicMock
-
-    from litestar_email.backends.sendgrid import SendGridBackend
-    from litestar_email.config import SendGridConfig
-
-    config = SendGridConfig(api_key="SG.xxx")
-    backend = SendGridBackend(config=config)
+async def test_sendgrid_backend_open_already_connected_and_empty() -> None:
+    """Test SendGridBackend returns False on open when connected and 0 on empty send."""
+    backend = SendGridBackend(config=SendGridConfig(api_key="SG.xxx"))
+    assert await backend.send_messages([]) == 0
     backend._transport = MagicMock()
-
-    result = await backend.open()
-    assert result is False
-
-
-async def test_sendgrid_backend_send_empty_list() -> None:
-    """Test sending empty list returns 0."""
-    from litestar_email.backends.sendgrid import SendGridBackend
-
-    backend = SendGridBackend()
-    count = await backend.send_messages([])
-    assert count == 0
+    assert await backend.open() is False
 
 
 async def test_sendgrid_backend_send_message_not_connected() -> None:
-    """Test _send_message raises if not connected."""
-    from litestar_email import EmailMessage
-    from litestar_email.backends.sendgrid import SendGridBackend
-
+    """Test SendGridBackend._send_message raises when transport is closed."""
     backend = SendGridBackend()
-    backend._transport = None
-    message = EmailMessage(subject="Test", body="Body", to=["test@example.com"])
-
     with pytest.raises(RuntimeError, match="SendGrid transport not initialized"):
-        await backend._send_message(message)
+        await backend._send_message(EmailMessage(subject="Test", body="Body", to=["test@example.com"]))
 
 
-@respx.mock
-async def test_sendgrid_backend_send_success() -> None:
-    """Test successful email sending via SendGrid API."""
-    from litestar_email import EmailMessage
-    from litestar_email.backends.sendgrid import SENDGRID_API_URL, SendGridBackend
-    from litestar_email.config import SendGridConfig
-
-    respx.post(SENDGRID_API_URL).mock(return_value=httpx.Response(202))
-
-    config = SendGridConfig(api_key="SG.xxx")
-    backend = SendGridBackend(config=config)
-
-    message = EmailMessage(
-        subject="Test",
-        body="Body",
-        from_email="sender@example.com",
-        to=["test@example.com"],
-    )
-
-    count = await backend.send_messages([message])
-    assert count == 1
-
-
-@respx.mock
 async def test_sendgrid_backend_send_with_all_fields() -> None:
-    """Test sending email with all optional fields."""
-    from litestar_email import EmailMessage
-    from litestar_email.backends.sendgrid import SENDGRID_API_URL, SendGridBackend
-    from litestar_email.config import SendGridConfig
+    """Test SendGridBackend serializes full v3 JSON payload for single reply-to."""
+    captured: dict[str, Any] = {}
 
-    route = respx.post(SENDGRID_API_URL).mock(return_value=httpx.Response(202))
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        captured["url"] = str(request.url)
+        captured["payload"] = json.loads(request.content.decode("utf-8"))
+        return httpx2.Response(202)
 
-    config = SendGridConfig(api_key="SG.xxx")
+    config = SendGridConfig(api_key="SG.xxx", http_transport=_mock_transport(handler))
     backend = SendGridBackend(config=config)
-
     message = EmailMessage(
         subject="Test",
         body="Plain text",
@@ -413,342 +251,119 @@ async def test_sendgrid_backend_send_with_all_fields() -> None:
     message.attach_alternative("<p>HTML</p>", "text/html")
     message.attach("file.txt", b"content", "text/plain")
 
-    count = await backend.send_messages([message])
-    assert count == 1
-
-    # Verify request payload matches SendGrid v3 format
-    import json
-
-    payload = json.loads(route.calls.last.request.content)
-
+    assert await backend.send_messages([message]) == 1
+    assert captured["url"] == SENDGRID_API_URL
+    payload = captured["payload"]
     assert payload["from"]["email"] == "sender@example.com"
     assert payload["subject"] == "Test"
-    assert payload["personalizations"][0]["to"] == [
-        {"email": "test@example.com"},
-        {"email": "test2@example.com"},
-    ]
+    assert payload["personalizations"][0]["to"] == [{"email": "test@example.com"}, {"email": "test2@example.com"}]
     assert payload["personalizations"][0]["cc"] == [{"email": "cc@example.com"}]
     assert payload["personalizations"][0]["bcc"] == [{"email": "bcc@example.com"}]
-    assert payload["reply_to"]["email"] == "reply@example.com"
+    assert payload["reply_to"] == {"email": "reply@example.com"}
+    assert "reply_to_list" not in payload
     assert payload["headers"] == {"X-Custom": "header"}
-
-    # Check content
     assert {"type": "text/plain", "value": "Plain text"} in payload["content"]
     assert {"type": "text/html", "value": "<p>HTML</p>"} in payload["content"]
-
-    # Check attachments
-    assert len(payload["attachments"]) == 1
     assert payload["attachments"][0]["filename"] == "file.txt"
     assert payload["attachments"][0]["type"] == "text/plain"
 
 
-@respx.mock
-async def test_sendgrid_backend_uses_default_from() -> None:
-    """Test default from values are used when message lacks from_email."""
-    from litestar_email import EmailConfig, EmailMessage
-    from litestar_email.backends.sendgrid import SENDGRID_API_URL
-    from litestar_email.config import SendGridConfig
+async def test_sendgrid_backend_default_from_and_reply_to_list() -> None:
+    """Test SendGridBackend uses reply_to_list when multiple reply-to addresses are supplied."""
+    captured: dict[str, Any] = {}
 
-    route = respx.post(SENDGRID_API_URL).mock(return_value=httpx.Response(202))
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        captured["payload"] = json.loads(request.content.decode("utf-8"))
+        return httpx2.Response(202)
 
     config = EmailConfig(
-        backend=SendGridConfig(api_key="SG.xxx"),
+        backend=SendGridConfig(api_key="SG.xxx", http_transport=_mock_transport(handler)),
         from_email="noreply@example.com",
         from_name="Litestar",
     )
-    backend = config.get_backend()
-
     message = EmailMessage(
-        subject="Test",
-        body="Body",
-        to=["test@example.com"],
+        subject="Test", body="Body", to=["test@example.com"], reply_to=["r1@example.com", "r2@example.com"]
     )
 
-    await backend.send_messages([message])
-
-    import json
-
-    payload = json.loads(route.calls.last.request.content)
-    assert payload["from"]["email"] == "noreply@example.com"
-    assert payload["from"]["name"] == "Litestar"
+    await config.get_backend().send_messages([message])
+    payload = captured["payload"]
+    assert payload["from"] == {"email": "noreply@example.com", "name": "Litestar"}
+    assert "reply_to" not in payload
+    assert payload["reply_to_list"] == [{"email": "r1@example.com"}, {"email": "r2@example.com"}]
 
 
-@respx.mock
-async def test_sendgrid_backend_rate_limit() -> None:
-    """Test rate limit error handling."""
-    from litestar_email import EmailMessage
-    from litestar_email.backends.sendgrid import SENDGRID_API_URL, SendGridBackend
-    from litestar_email.config import SendGridConfig
-    from litestar_email.exceptions import EmailRateLimitError
+async def test_sendgrid_backend_errors_and_fail_silently() -> None:
+    """Test SendGridBackend error handling for 429, 401, 400, and fail_silently on 500."""
+    msg = EmailMessage(subject="Test", body="Body", to=["test@example.com"])
 
-    respx.post(SENDGRID_API_URL).mock(return_value=httpx.Response(429, headers={"Retry-After": "30"}))
-
-    config = SendGridConfig(api_key="SG.xxx")
-    backend = SendGridBackend(config=config, fail_silently=False)
-
-    message = EmailMessage(
-        subject="Test",
-        body="Body",
-        to=["test@example.com"],
+    rate_cfg = SendGridConfig(
+        api_key="SG.xxx",
+        http_transport=_mock_transport(lambda _req: httpx2.Response(429, headers={"Retry-After": "30"})),
     )
-
     with pytest.raises(EmailRateLimitError) as exc_info:
-        await backend.send_messages([message])
-
+        await SendGridBackend(config=rate_cfg).send_messages([msg])
     assert exc_info.value.retry_after == 30
 
-
-@respx.mock
-async def test_sendgrid_backend_api_error() -> None:
-    """Test API error handling."""
-    from litestar_email import EmailMessage
-    from litestar_email.backends.sendgrid import SENDGRID_API_URL, SendGridBackend
-    from litestar_email.config import SendGridConfig
-    from litestar_email.exceptions import EmailDeliveryError
-
-    respx.post(SENDGRID_API_URL).mock(return_value=httpx.Response(400, json={"errors": [{"message": "Invalid"}]}))
-
-    config = SendGridConfig(api_key="SG.xxx")
-    backend = SendGridBackend(config=config, fail_silently=False)
-
-    message = EmailMessage(
-        subject="Test",
-        body="Body",
-        to=["test@example.com"],
+    auth_cfg = SendGridConfig(
+        api_key="SG.bad", http_transport=_mock_transport(lambda _req: httpx2.Response(401, text="invalid key"))
     )
+    with pytest.raises(EmailAuthenticationError, match="SendGrid authentication failed"):
+        await SendGridBackend(config=auth_cfg).send_messages([msg])
 
-    with pytest.raises(EmailDeliveryError, match="Failed to send email"):
-        await backend.send_messages([message])
-
-
-@respx.mock
-async def test_sendgrid_backend_fail_silently() -> None:
-    """Test fail_silently suppresses errors."""
-    from litestar_email import EmailMessage
-    from litestar_email.backends.sendgrid import SENDGRID_API_URL, SendGridBackend
-    from litestar_email.config import SendGridConfig
-
-    respx.post(SENDGRID_API_URL).mock(return_value=httpx.Response(500))
-
-    config = SendGridConfig(api_key="SG.xxx")
-    backend = SendGridBackend(config=config, fail_silently=True)
-
-    message = EmailMessage(
-        subject="Test",
-        body="Body",
-        to=["test@example.com"],
+    err_cfg = SendGridConfig(
+        api_key="SG.xxx",
+        http_transport=_mock_transport(lambda _req: httpx2.Response(400, json={"errors": [{"message": "Invalid"}]})),
     )
+    with pytest.raises(EmailDeliveryError, match="SendGrid API error: 400"):
+        await SendGridBackend(config=err_cfg).send_messages([msg])
 
-    # Should not raise
-    count = await backend.send_messages([message])
-    assert count == 0
-
-
-# ==============================================================================
-# Common Backend Tests
-# ==============================================================================
-
-
-async def test_backends_registered() -> None:
-    """Test that new backends are registered in the registry."""
-    from litestar_email import list_backends
-
-    backends = list_backends()
-    assert "smtp" in backends
-    assert "resend" in backends
-    assert "sendgrid" in backends
-
-
-def test_get_backend_smtp() -> None:
-    """Test getting SMTP backend via factory."""
-    from litestar_email import get_backend
-    from litestar_email.backends.smtp import SMTPBackend
-
-    backend = get_backend("smtp")
-    assert isinstance(backend, SMTPBackend)
-
-
-def test_get_backend_resend() -> None:
-    """Test getting Resend backend via factory."""
-    from litestar_email import get_backend
-    from litestar_email.backends.resend import ResendBackend
-
-    backend = get_backend("resend")
-    assert isinstance(backend, ResendBackend)
-
-
-def test_get_backend_sendgrid() -> None:
-    """Test getting SendGrid backend via factory."""
-    from litestar_email import get_backend
-    from litestar_email.backends.sendgrid import SendGridBackend
-
-    backend = get_backend("sendgrid")
-    assert isinstance(backend, SendGridBackend)
-
-
-def test_get_backend_with_config() -> None:
-    """Test that config is passed to backend via factory."""
-    from litestar_email.backends.smtp import SMTPBackend
-    from litestar_email.config import EmailConfig, SMTPConfig
-
-    config = EmailConfig(
-        backend=SMTPConfig(host="mail.example.com", port=587),
+    silent_cfg = SendGridConfig(
+        api_key="SG.xxx", http_transport=_mock_transport(lambda _req: httpx2.Response(500, text="oops"))
     )
-    backend = config.get_backend()
-
-    assert isinstance(backend, SMTPBackend)
-    assert backend._config.host == "mail.example.com"
-    assert backend._config.port == 587
+    assert await SendGridBackend(config=silent_cfg, fail_silently=True).send_messages([msg]) == 0
 
 
-# ==============================================================================
-# Mailgun Backend Tests
-# ==============================================================================
+def test_mailgun_backend_config_defaults_and_custom() -> None:
+    """Test MailgunBackend uses defaults and accepts custom config."""
+    default_backend = MailgunBackend()
+    assert not default_backend._config.api_key
+    assert not default_backend._config.domain
+    assert default_backend._config.region == "us"
+    assert default_backend._config.timeout == 30
+
+    custom_backend = MailgunBackend(
+        config=MailgunConfig(api_key="key-xxx", domain="mg.example.com", region="eu", timeout=60)
+    )
+    assert custom_backend._config.api_key == "key-xxx"
+    assert custom_backend._config.domain == "mg.example.com"
+    assert custom_backend._config.region == "eu"
+    assert custom_backend._config.timeout == 60
 
 
-def test_mailgun_backend_requires_httpx(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Test that MailgunBackend raises MissingDependencyError if httpx is not installed."""
-    from litestar_email.exceptions import MissingDependencyError
-    from litestar_email.utils import dependencies
-
-    # Mock module_available to return False for httpx
-    monkeypatch.setattr(dependencies, "_dependency_cache", {"httpx": False})
-
-    with pytest.raises(MissingDependencyError, match="httpx"):
-        from litestar_email.backends.mailgun import MailgunBackend
-
-        MailgunBackend()
-
-    # Restore cache
-    monkeypatch.setattr(dependencies, "_dependency_cache", {})
-
-
-def test_mailgun_backend_default_config() -> None:
-    """Test MailgunBackend uses default config when none provided."""
-    from litestar_email.backends.mailgun import MailgunBackend
-
-    backend = MailgunBackend()
-    assert backend._config.api_key == ""
-    assert backend._config.domain == ""
-    assert backend._config.region == "us"
-    assert backend._config.timeout == 30
-
-
-def test_mailgun_backend_custom_config() -> None:
-    """Test MailgunBackend accepts custom config."""
-    from litestar_email.backends.mailgun import MailgunBackend
-    from litestar_email.config import MailgunConfig
-
-    config = MailgunConfig(api_key="key-xxx", domain="mg.example.com", region="eu", timeout=60)
-    backend = MailgunBackend(config=config)
-    assert backend._config.api_key == "key-xxx"
-    assert backend._config.domain == "mg.example.com"
-    assert backend._config.region == "eu"
-    assert backend._config.timeout == 60
-
-
-async def test_mailgun_backend_open_returns_false_when_connected() -> None:
-    """Test that open() returns False if already connected."""
-    from unittest.mock import MagicMock
-
-    from litestar_email.backends.mailgun import MailgunBackend
-    from litestar_email.config import MailgunConfig
-
-    config = MailgunConfig(api_key="key-xxx", domain="mg.example.com")
-    backend = MailgunBackend(config=config)
-    backend._transport = MagicMock()
-
-    result = await backend.open()
-    assert result is False
-
-
-async def test_mailgun_backend_open_creates_transport() -> None:
-    """Test that open() creates a new HTTP transport."""
-    from litestar_email.backends.mailgun import MailgunBackend
-    from litestar_email.config import MailgunConfig
-
-    config = MailgunConfig(api_key="key-xxx", domain="mg.example.com")
-    backend = MailgunBackend(config=config)
-
-    result = await backend.open()
-    assert result is True
-    assert backend._transport is not None
-
+async def test_mailgun_backend_lifecycle_and_not_connected() -> None:
+    """Test MailgunBackend open, close, empty send, and uninitialized error."""
+    backend = MailgunBackend(config=MailgunConfig(api_key="key-xxx", domain="mg.example.com"))
+    assert await backend.send_messages([]) == 0
     await backend.close()
-
-
-async def test_mailgun_backend_close_when_not_connected() -> None:
-    """Test that close() does nothing when not connected."""
-    from litestar_email.backends.mailgun import MailgunBackend
-
-    backend = MailgunBackend()
-    backend._transport = None
-
-    # Should not raise
-    await backend.close()
-
-
-async def test_mailgun_backend_send_empty_list() -> None:
-    """Test sending empty list returns 0."""
-    from litestar_email.backends.mailgun import MailgunBackend
-
-    backend = MailgunBackend()
-    count = await backend.send_messages([])
-    assert count == 0
-
-
-async def test_mailgun_backend_send_message_not_connected() -> None:
-    """Test _send_message raises if not connected."""
-    from litestar_email import EmailMessage
-    from litestar_email.backends.mailgun import MailgunBackend
-
-    backend = MailgunBackend()
-    backend._transport = None
-    message = EmailMessage(subject="Test", body="Body", to=["test@example.com"])
 
     with pytest.raises(RuntimeError, match="Mailgun transport not initialized"):
-        await backend._send_message(message)
+        await backend._send_message(EmailMessage(subject="Test", body="Body", to=["t@example.com"]))
+
+    assert await backend.open() is True
+    assert await backend.open() is False
+    await backend.close()
 
 
-@respx.mock
-async def test_mailgun_backend_send_success() -> None:
-    """Test successful email sending via Mailgun API."""
-    from litestar_email import EmailMessage
-    from litestar_email.backends.mailgun import MAILGUN_US_URL, MailgunBackend
-    from litestar_email.config import MailgunConfig
+async def test_mailgun_backend_send_with_all_fields_and_multi_reply_to() -> None:
+    """Test MailgunBackend formats multipart form data including comma-joined Reply-To."""
+    captured: dict[str, Any] = {}
 
-    respx.post(f"{MAILGUN_US_URL}/v3/mg.example.com/messages").mock(
-        return_value=httpx.Response(200, json={"id": "<msg_123>", "message": "Queued. Thank you."})
-    )
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        captured["content_type"] = request.headers.get("content-type", "")
+        captured["body"] = request.content.decode("utf-8")
+        return httpx2.Response(200, json={"id": "<msg_123>", "message": "Queued."})
 
-    config = MailgunConfig(api_key="key-xxx", domain="mg.example.com")
-    backend = MailgunBackend(config=config)
-
-    message = EmailMessage(
-        subject="Test",
-        body="Body",
-        from_email="sender@example.com",
-        to=["test@example.com"],
-    )
-
-    count = await backend.send_messages([message])
-    assert count == 1
-
-
-@respx.mock
-async def test_mailgun_backend_send_with_all_fields() -> None:
-    """Test sending email with all optional fields."""
-    from litestar_email import EmailMessage
-    from litestar_email.backends.mailgun import MAILGUN_US_URL, MailgunBackend
-    from litestar_email.config import MailgunConfig
-
-    route = respx.post(f"{MAILGUN_US_URL}/v3/mg.example.com/messages").mock(
-        return_value=httpx.Response(200, json={"id": "<msg_123>", "message": "Queued."})
-    )
-
-    config = MailgunConfig(api_key="key-xxx", domain="mg.example.com")
-    backend = MailgunBackend(config=config)
-
+    config = MailgunConfig(api_key="key-xxx", domain="mg.example.com", http_transport=_mock_transport(handler))
     message = EmailMessage(
         subject="Test",
         body="Plain text",
@@ -756,232 +371,116 @@ async def test_mailgun_backend_send_with_all_fields() -> None:
         to=["test@example.com", "test2@example.com"],
         cc=["cc@example.com"],
         bcc=["bcc@example.com"],
-        reply_to=["reply@example.com"],
+        reply_to=["r1@example.com", "r2@example.com"],
         headers={"X-Custom": "header"},
     )
     message.attach_alternative("<p>HTML</p>", "text/html")
     message.attach("file.txt", b"content", "text/plain")
 
-    count = await backend.send_messages([message])
-    assert count == 1
-
-    # Verify request - Mailgun uses multipart form data
-    request = route.calls.last.request
-    # Parse multipart form data from request content
-    content_type = request.headers.get("content-type", "")
-    assert "multipart/form-data" in content_type
-
-    # Get form data from request
-    body = request.content.decode("utf-8")
-    # Verify key fields are present
+    assert await MailgunBackend(config=config).send_messages([message]) == 1
+    assert "multipart/form-data" in captured["content_type"]
+    body = captured["body"]
     assert "sender@example.com" in body
     assert "test@example.com,test2@example.com" in body
     assert "cc@example.com" in body
     assert "bcc@example.com" in body
     assert "h:Reply-To" in body
-    assert "reply@example.com" in body
+    assert "r1@example.com, r2@example.com" in body
     assert "Plain text" in body
     assert "<p>HTML</p>" in body
     assert "h:X-Custom" in body
     assert "file.txt" in body
 
 
-@respx.mock
-async def test_mailgun_backend_uses_default_from() -> None:
-    """Test default from values are used when message lacks from_email."""
-    from urllib.parse import unquote
+async def test_mailgun_backend_default_from_and_custom_headers() -> None:
+    """Test MailgunBackend applies default sender and h: prefix on custom headers."""
+    captured: dict[str, Any] = {}
 
-    from litestar_email import EmailConfig, EmailMessage
-    from litestar_email.backends.mailgun import MAILGUN_US_URL
-    from litestar_email.config import MailgunConfig
-
-    route = respx.post(f"{MAILGUN_US_URL}/v3/mg.example.com/messages").mock(
-        return_value=httpx.Response(200, json={"id": "<msg_123>", "message": "Queued."})
-    )
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        captured["body"] = unquote(request.content.decode("utf-8"))
+        return httpx2.Response(200, json={"id": "<msg_123>"})
 
     config = EmailConfig(
-        backend=MailgunConfig(api_key="key-xxx", domain="mg.example.com"),
+        backend=MailgunConfig(api_key="key-xxx", domain="mg.example.com", http_transport=_mock_transport(handler)),
         from_email="noreply@example.com",
         from_name="Litestar",
     )
-    backend = config.get_backend()
-
     message = EmailMessage(
-        subject="Test",
-        body="Body",
-        to=["test@example.com"],
+        subject="Test", body="Body", to=["test@example.com"], headers={"X-Custom-Id": "12345", "X-Priority": "high"}
     )
 
-    await backend.send_messages([message])
-
-    # URL-decode the body since httpx URL-encodes form data
-    body = unquote(route.calls.last.request.content.decode("utf-8"))
-    # Should have formatted "Name <email>" format
-    assert "Litestar" in body
-    assert "noreply@example.com" in body
+    await config.get_backend().send_messages([message])
+    assert "Litestar" in captured["body"]
+    assert "noreply@example.com" in captured["body"]
+    assert "h:X-Custom-Id" in captured["body"]
+    assert "h:X-Priority" in captured["body"]
 
 
-@respx.mock
-async def test_mailgun_backend_rate_limit() -> None:
-    """Test rate limit error handling."""
-    from litestar_email import EmailMessage
-    from litestar_email.backends.mailgun import MAILGUN_US_URL, MailgunBackend
-    from litestar_email.config import MailgunConfig
-    from litestar_email.exceptions import EmailRateLimitError
+@pytest.mark.parametrize(("region", "expected_host"), [("us", "api.mailgun.net"), ("eu", "api.eu.mailgun.net")])
+async def test_mailgun_backend_regions(region: str, expected_host: str) -> None:
+    """Test MailgunBackend routes US and EU regions to their respective hosts."""
+    captured: dict[str, str] = {}
 
-    respx.post(f"{MAILGUN_US_URL}/v3/mg.example.com/messages").mock(
-        return_value=httpx.Response(429, headers={"Retry-After": "60"})
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        captured["host"] = request.url.host
+        return httpx2.Response(200, json={"id": "<msg_123>"})
+
+    config = MailgunConfig(
+        api_key="key-xxx", domain="mg.example.com", region=region, http_transport=_mock_transport(handler)
     )
+    await MailgunBackend(config=config).send_messages([EmailMessage(subject="Test", body="Body", to=["t@example.com"])])
+    assert captured["host"] == expected_host
 
-    config = MailgunConfig(api_key="key-xxx", domain="mg.example.com")
-    backend = MailgunBackend(config=config, fail_silently=False)
 
-    message = EmailMessage(
-        subject="Test",
-        body="Body",
-        to=["test@example.com"],
+async def test_mailgun_backend_errors_and_fail_silently() -> None:
+    """Test MailgunBackend error handling for 429, 403, 400, and fail_silently on 500."""
+    msg = EmailMessage(subject="Test", body="Body", to=["test@example.com"])
+
+    rate_cfg = MailgunConfig(
+        api_key="key-xxx",
+        domain="mg.example.com",
+        http_transport=_mock_transport(lambda _req: httpx2.Response(429, headers={"Retry-After": "60"})),
     )
-
     with pytest.raises(EmailRateLimitError) as exc_info:
-        await backend.send_messages([message])
-
+        await MailgunBackend(config=rate_cfg).send_messages([msg])
     assert exc_info.value.retry_after == 60
 
-
-@respx.mock
-async def test_mailgun_backend_api_error() -> None:
-    """Test API error handling."""
-    from litestar_email import EmailMessage
-    from litestar_email.backends.mailgun import MAILGUN_US_URL, MailgunBackend
-    from litestar_email.config import MailgunConfig
-    from litestar_email.exceptions import EmailDeliveryError
-
-    respx.post(f"{MAILGUN_US_URL}/v3/mg.example.com/messages").mock(
-        return_value=httpx.Response(400, json={"message": "Invalid request"})
+    auth_cfg = MailgunConfig(
+        api_key="bad",
+        domain="mg.example.com",
+        http_transport=_mock_transport(lambda _req: httpx2.Response(403, text="forbidden")),
     )
+    with pytest.raises(EmailAuthenticationError, match="Mailgun authentication failed"):
+        await MailgunBackend(config=auth_cfg).send_messages([msg])
 
-    config = MailgunConfig(api_key="key-xxx", domain="mg.example.com")
-    backend = MailgunBackend(config=config, fail_silently=False)
-
-    message = EmailMessage(
-        subject="Test",
-        body="Body",
-        to=["test@example.com"],
+    err_cfg = MailgunConfig(
+        api_key="key-xxx",
+        domain="mg.example.com",
+        http_transport=_mock_transport(lambda _req: httpx2.Response(400, json={"message": "Invalid request"})),
     )
+    with pytest.raises(EmailDeliveryError, match="Mailgun API error: 400"):
+        await MailgunBackend(config=err_cfg).send_messages([msg])
 
-    with pytest.raises(EmailDeliveryError, match="Failed to send email"):
-        await backend.send_messages([message])
-
-
-@respx.mock
-async def test_mailgun_backend_fail_silently() -> None:
-    """Test fail_silently suppresses errors."""
-    from litestar_email import EmailMessage
-    from litestar_email.backends.mailgun import MAILGUN_US_URL, MailgunBackend
-    from litestar_email.config import MailgunConfig
-
-    respx.post(f"{MAILGUN_US_URL}/v3/mg.example.com/messages").mock(return_value=httpx.Response(500))
-
-    config = MailgunConfig(api_key="key-xxx", domain="mg.example.com")
-    backend = MailgunBackend(config=config, fail_silently=True)
-
-    message = EmailMessage(
-        subject="Test",
-        body="Body",
-        to=["test@example.com"],
+    silent_cfg = MailgunConfig(
+        api_key="key-xxx", domain="mg.example.com", http_transport=_mock_transport(lambda _req: httpx2.Response(500))
     )
-
-    # Should not raise
-    count = await backend.send_messages([message])
-    assert count == 0
+    assert await MailgunBackend(config=silent_cfg, fail_silently=True).send_messages([msg]) == 0
 
 
-@respx.mock
-async def test_mailgun_backend_us_region() -> None:
-    """Test that US region uses the default API endpoint."""
-    from litestar_email import EmailMessage
-    from litestar_email.backends.mailgun import MAILGUN_US_URL, MailgunBackend
-    from litestar_email.config import MailgunConfig
-
-    route = respx.post(f"{MAILGUN_US_URL}/v3/mg.example.com/messages").mock(
-        return_value=httpx.Response(200, json={"id": "<msg_123>", "message": "Queued."})
-    )
-
-    config = MailgunConfig(api_key="key-xxx", domain="mg.example.com", region="us")
-    backend = MailgunBackend(config=config)
-
-    message = EmailMessage(subject="Test", body="Body", to=["test@example.com"])
-    await backend.send_messages([message])
-
-    assert route.called
-    assert route.calls.last.request.url.host == "api.mailgun.net"
+@pytest.mark.parametrize(
+    ("name", "expected_cls"),
+    [("smtp", SMTPBackend), ("resend", ResendBackend), ("sendgrid", SendGridBackend), ("mailgun", MailgunBackend)],
+)
+def test_factory_resolution_for_provider_backends(name: str, expected_cls: type[Any]) -> None:
+    """Test registered provider backends can be instantiated via get_backend."""
+    assert name in list_backends()
+    assert isinstance(get_backend(name), expected_cls)
 
 
-@respx.mock
-async def test_mailgun_backend_eu_region() -> None:
-    """Test that EU region uses the EU API endpoint."""
-    from litestar_email import EmailMessage
-    from litestar_email.backends.mailgun import MAILGUN_EU_URL, MailgunBackend
-    from litestar_email.config import MailgunConfig
-
-    route = respx.post(f"{MAILGUN_EU_URL}/v3/mg.example.com/messages").mock(
-        return_value=httpx.Response(200, json={"id": "<msg_123>", "message": "Queued."})
-    )
-
-    config = MailgunConfig(api_key="key-xxx", domain="mg.example.com", region="eu")
-    backend = MailgunBackend(config=config)
-
-    message = EmailMessage(subject="Test", body="Body", to=["test@example.com"])
-    await backend.send_messages([message])
-
-    assert route.called
-    assert route.calls.last.request.url.host == "api.eu.mailgun.net"
-
-
-@respx.mock
-async def test_mailgun_backend_custom_headers_prefixed() -> None:
-    """Test that custom headers are prefixed with h:."""
-    from urllib.parse import unquote
-
-    from litestar_email import EmailMessage
-    from litestar_email.backends.mailgun import MAILGUN_US_URL, MailgunBackend
-    from litestar_email.config import MailgunConfig
-
-    route = respx.post(f"{MAILGUN_US_URL}/v3/mg.example.com/messages").mock(
-        return_value=httpx.Response(200, json={"id": "<msg_123>", "message": "Queued."})
-    )
-
-    config = MailgunConfig(api_key="key-xxx", domain="mg.example.com")
-    backend = MailgunBackend(config=config)
-
-    message = EmailMessage(
-        subject="Test",
-        body="Body",
-        to=["test@example.com"],
-        headers={"X-Custom-Id": "12345", "X-Priority": "high"},
-    )
-
-    await backend.send_messages([message])
-
-    # URL-decode the body since httpx URL-encodes form data
-    body = unquote(route.calls.last.request.content.decode("utf-8"))
-    # Verify headers are prefixed with h:
-    assert "h:X-Custom-Id" in body
-    assert "h:X-Priority" in body
-
-
-async def test_mailgun_backends_registered() -> None:
-    """Test that Mailgun backend is registered in the registry."""
-    from litestar_email import list_backends
-
-    backends = list_backends()
-    assert "mailgun" in backends
-
-
-def test_get_backend_mailgun() -> None:
-    """Test getting Mailgun backend via factory."""
-    from litestar_email import get_backend
-    from litestar_email.backends.mailgun import MailgunBackend
-
-    backend = get_backend("mailgun")
-    assert isinstance(backend, MailgunBackend)
+def test_get_backend_with_smtp_config() -> None:
+    """Test that SMTPConfig settings are forwarded via EmailConfig.get_backend."""
+    config = EmailConfig(backend=SMTPConfig(host="mail.example.com", port=587))
+    backend = config.get_backend()
+    assert isinstance(backend, SMTPBackend)
+    assert backend._config.host == "mail.example.com"
+    assert backend._config.port == 587

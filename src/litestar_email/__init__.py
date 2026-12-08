@@ -1,6 +1,11 @@
+"""Litestar plugin for async transactional email delivery."""
+
+from litestar_email.__metadata__ import __project__, __version__
 from litestar_email.backends import (
     BaseEmailBackend,
     ConsoleBackend,
+    FileBackend,
+    GmailBackend,
     InMemoryBackend,
     MailgunBackend,
     ResendBackend,
@@ -16,11 +21,14 @@ from litestar_email.config import (
     AsyncServiceProvider,
     BackendConfig,
     EmailConfig,
+    FileConfig,
+    GmailConfig,
     MailgunConfig,
     ResendConfig,
     SendGridConfig,
     SESConfig,
     SMTPConfig,
+    TokenProvider,
 )
 from litestar_email.exceptions import (
     EmailAuthenticationError,
@@ -34,6 +42,7 @@ from litestar_email.exceptions import (
 from litestar_email.message import EmailMessage, EmailMultiAlternatives
 from litestar_email.plugin import EmailPlugin
 from litestar_email.service import EmailService
+from litestar_email.templates import TemplateRenderer, html_to_text
 
 __all__ = (
     "AsyncServiceProvider",
@@ -51,6 +60,10 @@ __all__ = (
     "EmailPlugin",
     "EmailRateLimitError",
     "EmailService",
+    "FileBackend",
+    "FileConfig",
+    "GmailBackend",
+    "GmailConfig",
     "InMemoryBackend",
     "MailgunBackend",
     "MailgunConfig",
@@ -63,8 +76,13 @@ __all__ = (
     "SMTPConfig",
     "SendGridBackend",
     "SendGridConfig",
+    "TemplateRenderer",
+    "TokenProvider",
+    "__project__",
+    "__version__",
     "email_backend",
     "get_backend",
     "get_backend_class",
+    "html_to_text",
     "list_backends",
 )

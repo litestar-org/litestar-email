@@ -7,12 +7,7 @@ for lightweight, cached availability checks.
 
 from importlib.util import find_spec
 
-__all__ = (
-    "OptionalDependencyFlag",
-    "dependency_flag",
-    "module_available",
-    "reset_dependency_cache",
-)
+__all__ = ("OptionalDependencyFlag", "dependency_flag", "module_available", "reset_dependency_cache")
 
 _dependency_cache: dict[str, bool] = {}
 
@@ -25,19 +20,16 @@ def module_available(module_name: str) -> bool:
     tests manipulate ``sys.path``.
 
     Args:
-        module_name: Dotted module path to check (e.g., "httpx", "aiohttp").
+        module_name: Dotted module path to check (e.g., "httpx2", "aiohttp").
 
     Returns:
         True if importlib can find the module, False otherwise.
 
     Example:
-        Check if httpx is available::
+        Check if httpx2 is available::
 
-            if module_available("httpx"):
-                import httpx
-                # use httpx
-            else:
-                # fallback or raise error
+            if module_available("httpx2"):
+                import httpx2
     """
     cached = _dependency_cache.get(module_name)
     if cached is not None:
@@ -65,8 +57,8 @@ def reset_dependency_cache(module_name: str | None = None) -> None:
     Example:
         Reset cache for testing::
 
-            reset_dependency_cache()  # Clear all
-            reset_dependency_cache("httpx")  # Clear specific module
+            reset_dependency_cache()
+            reset_dependency_cache("httpx2")
     """
     if module_name is None:
         _dependency_cache.clear()
@@ -84,11 +76,10 @@ class OptionalDependencyFlag:
     Example:
         Create a lazy dependency flag::
 
-            HAS_HTTPX = OptionalDependencyFlag("httpx")
+            HAS_HTTPX2 = OptionalDependencyFlag("httpx2")
 
-            if HAS_HTTPX:
-                import httpx
-                # use httpx
+            if HAS_HTTPX2:
+                import httpx2
     """
 
     __slots__ = ("module_name",)
@@ -127,6 +118,6 @@ def dependency_flag(module_name: str) -> OptionalDependencyFlag:
         Create dependency flags::
 
             HAS_AIOHTTP = dependency_flag("aiohttp")
-            HAS_HTTPX = dependency_flag("httpx")
+            HAS_HTTPX2 = dependency_flag("httpx2")
     """
     return OptionalDependencyFlag(module_name)

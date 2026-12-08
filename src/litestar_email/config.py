@@ -1,6 +1,10 @@
-from collections.abc import AsyncIterator
+"""Configuration dataclasses and managed service provider for litestar-email."""
+
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import AsyncExitStack
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
     from litestar.datastructures import State
@@ -13,19 +17,24 @@ __all__ = (
     "AsyncServiceProvider",
     "BackendConfig",
     "EmailConfig",
+    "FileConfig",
+    "GmailConfig",
     "MailgunConfig",
     "ResendConfig",
     "SESConfig",
     "SMTPConfig",
     "SendGridConfig",
+    "TokenProvider",
 )
+
+TokenProvider = Callable[[], str | Awaitable[str]]
+"""Callable returning an OAuth2 bearer token synchronously or asynchronously."""
+
+_VALID_FILE_FORMATS = frozenset({"eml", "text"})
 
 
 class AsyncServiceProvider:
-    """Provides EmailService as an async context manager.
-
-    This class enables managed usage of the email service with automatic
-    connection handling:
+    """Provide :class:`EmailService` as an async context manager and iterator.
 
     Example::
 
@@ -45,11 +54,7 @@ class AsyncServiceProvider:
         self._service: "EmailService | None" = None
 
     async def __aenter__(self) -> "EmailService":
-        """Enter the async context and return an EmailService.
-
-        Returns:
-            An EmailService instance with an open backend connection.
-        """
+        """Enter the async context and return a managed :class:`EmailService`."""
         from litestar_email.service import EmailService
 
         self._service = EmailService(self._config)
@@ -57,55 +62,33 @@ class AsyncServiceProvider:
         return self._service
 
     async def __aexit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc_val: BaseException | None,
-        exc_tb: object,
+        self, exc_type: type[BaseException] | None, exc_val: BaseException | None, exc_tb: object
     ) -> None:
-        """Exit the async context and close the backend connection.
-
-        Args:
-            exc_type: The exception type, if an exception was raised.
-            exc_val: The exception value, if an exception was raised.
-            exc_tb: The exception traceback, if an exception was raised.
-        """
+        """Exit the async context and close any opened backend connection."""
         if self._service is not None:
-            await self._service.__aexit__(exc_type, exc_val, exc_tb)
-            self._service = None
+            try:
+                await self._service.__aexit__(exc_type, exc_val, exc_tb)
+            finally:
+                self._service = None
 
     async def __aiter__(self) -> AsyncIterator["EmailService"]:
-        """Iterate over the service provider, yielding a single EmailService.
-
-        This method enables compatibility with Litestar's DI system.
-
-        Yields:
-            An EmailService instance with an open backend connection.
-        """
-        async with self as service:
+        """Yield a single managed :class:`EmailService`."""
+        service = await self.__aenter__()
+        try:
             yield service
+        finally:
+            await self.__aexit__(None, None, None)
 
 
 @dataclass(slots=True)
 class SMTPConfig:
-    """Configuration for SMTP email backend.
+    """Configuration for the async SMTP email backend.
 
-    This configuration class defines the settings for connecting to an SMTP
-    server for sending email.
-
-    Example:
-        Configure for a local Mailpit instance::
-
-            config = SMTPConfig(host="localhost", port=1025)
-
-        Configure for a production server with TLS::
-
-            config = SMTPConfig(
-                host="smtp.example.com",
-                port=587,
-                username="user@example.com",
-                password="secret",
-                use_tls=True,
-            )
+    Supports plain SMTP, STARTTLS (``use_tls=True`` on port 587), implicit SSL
+    (``use_ssl=True`` on port 465), password auth, and SASL ``XOAUTH2`` via
+    ``oauth2_token_provider``. For Google Workspace SMTP Relay
+    (``smtp-relay.gmail.com:587``), pass ``local_hostname`` when an explicit
+    EHLO domain is required.
     """
 
     host: str = "localhost"
@@ -115,182 +98,121 @@ class SMTPConfig:
     use_tls: bool = False
     use_ssl: bool = False
     timeout: int = 30
+    local_hostname: str | None = None
+    validate_certs: bool = True
+    oauth2_token_provider: TokenProvider | None = None
+
+
+@dataclass(slots=True)
+class FileConfig:
+    """Configuration for the local file email backend.
+
+    Writes each outgoing message to its own file under ``path``. Defaults to
+    RFC 5322 ``.eml`` files; set ``format="text"`` for console-style ``.txt``
+    dumps.
+    """
+
+    path: str | Path = "./emails"
+    format: Literal["eml", "text"] = "eml"
+
+    def __post_init__(self) -> None:
+        """Validate that ``format`` is ``"eml"`` or ``"text"``."""
+        if self.format not in _VALID_FILE_FORMATS:
+            msg = f"Unsupported file format: {self.format!r}. Expected 'eml' or 'text'."
+            raise ValueError(msg)
 
 
 @dataclass(slots=True)
 class ResendConfig:
-    """Configuration for Resend API email backend.
-
-    This configuration class defines the settings for the Resend API
-    email service (https://resend.com).
-
-    Example:
-        Configure with an API key::
-
-            config = ResendConfig(api_key="re_123abc...")
-
-        Use aiohttp transport::
-
-            config = ResendConfig(
-                api_key="re_123abc...",
-                http_transport="aiohttp",
-            )
-    """
+    """Configuration for the Resend HTTP API email backend."""
 
     api_key: str = ""
     timeout: int = 30
-    http_transport: "str | type[HTTPTransport]" = "httpx"
+    http_transport: "str | type[HTTPTransport]" = "httpx2"
 
 
 @dataclass(slots=True)
 class SendGridConfig:
-    """Configuration for SendGrid API email backend.
-
-    This configuration class defines the settings for the SendGrid API
-    email service (https://sendgrid.com).
-
-    Example:
-        Configure with an API key::
-
-            config = SendGridConfig(api_key="SG.xxx...")
-
-        Use aiohttp transport::
-
-            config = SendGridConfig(
-                api_key="SG.xxx...",
-                http_transport="aiohttp",
-            )
-    """
+    """Configuration for the SendGrid v3 HTTP API email backend."""
 
     api_key: str = ""
     timeout: int = 30
-    http_transport: "str | type[HTTPTransport]" = "httpx"
+    http_transport: "str | type[HTTPTransport]" = "httpx2"
 
 
 @dataclass(slots=True)
 class MailgunConfig:
-    """Configuration for Mailgun API email backend.
-
-    This configuration class defines the settings for the Mailgun API
-    email service (https://mailgun.com).
-
-    Example:
-        Configure with API key and domain::
-
-            config = MailgunConfig(
-                api_key="key-xxx...",
-                domain="mg.example.com",
-            )
-
-        Configure for EU region::
-
-            config = MailgunConfig(
-                api_key="key-xxx...",
-                domain="mg.example.com",
-                region="eu",
-            )
-
-        Use aiohttp transport::
-
-            config = MailgunConfig(
-                api_key="key-xxx...",
-                domain="mg.example.com",
-                http_transport="aiohttp",
-            )
-    """
+    """Configuration for the Mailgun HTTP API email backend."""
 
     api_key: str = ""
     domain: str = ""
     region: str = "us"
     timeout: int = 30
-    http_transport: "str | type[HTTPTransport]" = "httpx"
+    http_transport: "str | type[HTTPTransport]" = "httpx2"
 
 
 @dataclass(slots=True)
 class SESConfig:
-    """Configuration for Amazon SES API email backend.
+    """Configuration for the Amazon SES API v2 email backend.
 
-    This configuration class defines the settings for the Amazon SES API
-    email service (https://aws.amazon.com/ses/).
-
-    Example:
-        Configure with explicit credentials::
-
-            config = SESConfig(
-                region="us-east-1",
-                aws_access_key_id="AKIA...",
-                aws_secret_access_key="secret...",
-            )
-
-        Use aiohttp transport::
-
-            config = SESConfig(
-                region="us-east-1",
-                http_transport="aiohttp",
-            )
+    Set ``endpoint_url`` to route requests to a custom endpoint or local AWS
+    emulator instead of ``https://email.<region>.amazonaws.com``.
     """
 
     region: str = "us-east-1"
     aws_access_key_id: str | None = None
     aws_secret_access_key: str | None = None
     aws_session_token: str | None = None
+    endpoint_url: str | None = None
     timeout: int = 30
-    http_transport: "str | type[HTTPTransport]" = "httpx"
+    http_transport: "str | type[HTTPTransport]" = "httpx2"
 
 
-BackendConfig = SMTPConfig | ResendConfig | SendGridConfig | MailgunConfig | SESConfig
-"""Type alias for all backend configuration types."""
+@dataclass(slots=True)
+class GmailConfig:
+    """Configuration for the Gmail REST API v1 email backend.
+
+    Resolves OAuth2 bearer tokens in order: ``access_token``,
+    ``token_provider``, and finally Google Application Default Credentials via
+    ``google-auth`` (optional ``[google]`` extra) with optional Workspace
+    domain-wide delegation via ``delegated_user``. Set ``create_draft=True`` to
+    create Gmail drafts instead of sending messages directly.
+    """
+
+    access_token: str | None = None
+    token_provider: TokenProvider | None = None
+    user_id: str = "me"
+    api_url: str = "https://gmail.googleapis.com"
+    scopes: tuple[str, ...] = ("https://www.googleapis.com/auth/gmail.send",)
+    delegated_user: str | None = None
+    create_draft: bool = False
+    timeout: int = 30
+    http_transport: "str | type[HTTPTransport]" = "httpx2"
+
+
+BackendConfig = FileConfig | GmailConfig | MailgunConfig | ResendConfig | SESConfig | SMTPConfig | SendGridConfig
+"""Type alias for all built-in backend configuration dataclasses."""
 
 
 @dataclass(slots=True)
 class EmailConfig:
-    """Configuration for the EmailPlugin.
+    """Top-level configuration for :class:`~litestar_email.plugin.EmailPlugin`.
 
-    This configuration class defines the settings for sending email
-    within a Litestar application.
-
-    Example:
-        Basic configuration with console backend::
-
-            config = EmailConfig(
-                backend="console",
-                from_email="noreply@example.com",
-                from_name="My App",
-            )
-
-        Configuration with SMTP backend::
-
-            config = EmailConfig(
-                backend=SMTPConfig(
-                    host="smtp.example.com",
-                    port=587,
-                    use_tls=True,
-                ),
-                from_email="noreply@example.com",
-            )
-
-        Configuration with Resend API backend::
-
-            config = EmailConfig(
-                backend=ResendConfig(api_key="re_123abc..."),
-                from_email="noreply@example.com",
-            )
+    Set ``enabled=False`` to turn delivery into a no-op returning ``0`` sent
+    messages without opening any backend connection.
     """
 
     backend: str | BackendConfig = "console"
     from_email: str = "noreply@localhost"
     from_name: str = ""
     fail_silently: bool = False
+    enabled: bool = True
     email_service_dependency_key: str = "mailer"
     email_service_state_key: str = "mailer"
 
     @property
     def signature_namespace(self) -> dict[str, Any]:
-        """Return the plugin's signature namespace.
-
-        Returns:
-            A string keyed dict of names to be added to the namespace for signature forward reference resolution.
-        """
+        """Forward-reference symbols registered on the Litestar app."""
         from litestar_email.backends.base import BaseEmailBackend
         from litestar_email.message import EmailMessage, EmailMultiAlternatives
         from litestar_email.service import EmailService
@@ -301,6 +223,8 @@ class EmailConfig:
             "EmailMessage": EmailMessage,
             "EmailMultiAlternatives": EmailMultiAlternatives,
             "EmailService": EmailService,
+            "FileConfig": FileConfig,
+            "GmailConfig": GmailConfig,
             "MailgunConfig": MailgunConfig,
             "ResendConfig": ResendConfig,
             "SESConfig": SESConfig,
@@ -310,23 +234,20 @@ class EmailConfig:
 
     @property
     def dependencies(self) -> dict[str, Any]:
-        """Return dependency providers for the plugin.
-
-        Returns:
-            A mapping of dependency keys to providers for Litestar's DI system.
-        """
+        """Litestar dependency providers using an async generator."""
         from litestar.di import Provide
 
-        return {self.email_service_dependency_key: Provide(self.provide_service, sync_to_thread=False)}
+        return {self.email_service_dependency_key: Provide(self._provide_service_dependency)}
 
     def get_service(self, state: "State | None" = None) -> "EmailService":
-        """Return an EmailService for this configuration.
+        """Return an :class:`EmailService` instance for this configuration.
 
         Args:
-            state: Optional application state to fetch a cached service instance or config.
+            state: Optional Litestar application state containing a cached
+                service or config instance.
 
         Returns:
-            An EmailService instance.
+            An :class:`EmailService` instance.
         """
         from litestar_email.service import EmailService
 
@@ -339,34 +260,28 @@ class EmailConfig:
 
         return EmailService(self)
 
-    def get_backend(
-        self,
-        fail_silently: bool | None = None,
-    ) -> "BaseEmailBackend":
-        """Return a backend instance configured for this EmailConfig.
+    def get_backend(self, fail_silently: bool | None = None) -> "BaseEmailBackend":
+        """Return an instantiated backend configured for this :class:`EmailConfig`.
 
         Args:
-            fail_silently: Optional override for fail_silently behavior.
+            fail_silently: Optional override for ``fail_silently`` behavior.
 
         Returns:
-            A configured backend instance.
+            A configured :class:`BaseEmailBackend` instance.
         """
         from litestar_email.backends import get_backend
 
         return get_backend(self.backend, fail_silently=fail_silently, config=self)
 
     def provide_service(self) -> AsyncServiceProvider:
-        """Provide an EmailService instance.
-
-        Returns a context manager that yields an EmailService with managed
-        connection lifecycle.
-
-        Example::
-
-            async with config.provide_service() as mailer:
-                await mailer.send_message(message)
-
-        Returns:
-            An AsyncServiceProvider that yields an EmailService instance.
-        """
+        """Return an :class:`AsyncServiceProvider` context manager for :class:`EmailService`."""
         return AsyncServiceProvider(self)
+
+    async def _provide_service_dependency(self) -> AsyncIterator["EmailService"]:
+        """Yield a request-scoped :class:`EmailService` for Litestar DI."""
+        stack = AsyncExitStack()
+        mailer = await stack.enter_async_context(self.provide_service())
+        try:
+            yield mailer
+        finally:
+            await stack.aclose()

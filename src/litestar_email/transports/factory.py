@@ -12,48 +12,31 @@ if TYPE_CHECKING:
 __all__ = ("get_transport",)
 
 
-def get_transport(transport: 'str | type["HTTPTransport"]' = "httpx") -> "HTTPTransport":
-    """Get an HTTP transport instance by name or from a custom class.
-
-    This factory function provides a convenient way to obtain transport instances.
-    It supports built-in transports by name and custom transport classes.
+def get_transport(transport: 'str | type["HTTPTransport"]' = "httpx2") -> "HTTPTransport":
+    """Return an HTTP transport instance by name or custom class.
 
     Args:
-        transport: Either a string name ("httpx" or "aiohttp") or a custom
-            transport class that implements the HTTPTransport protocol.
-            Defaults to "httpx".
+        transport: Either ``"httpx2"``, ``"aiohttp"``, or a custom class
+            conforming to :class:`~litestar_email.transports.base.HTTPTransport`.
 
     Returns:
-        An instance of the requested transport.
+        An instantiated HTTP transport.
 
     Raises:
-        ValueError: If an unknown transport name is provided.
-
-    Example:
-        Get the default httpx transport::
-
-            transport = get_transport()
-
-        Get the aiohttp transport::
-
-            transport = get_transport("aiohttp")
-
-        Use a custom transport class::
-
-            transport = get_transport(MyCustomTransport)
+        ValueError: If an unknown transport name is supplied.
     """
     if isinstance(transport, str):
-        if transport == "httpx":
-            from litestar_email.transports.httpx import HttpxTransport
+        if transport == "httpx2":
+            from litestar_email.transports.httpx2 import Httpx2Transport
 
-            return HttpxTransport()
+            return Httpx2Transport()
 
         if transport == "aiohttp":
             from litestar_email.transports.aiohttp import AiohttpTransport
 
             return AiohttpTransport()
 
-        msg = f"Unknown transport: {transport!r}. Available transports: 'httpx', 'aiohttp'"
+        msg = f"Unknown transport: {transport!r}. Available transports: 'httpx2', 'aiohttp'"
         raise ValueError(msg)
 
     return transport()

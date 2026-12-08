@@ -1,46 +1,107 @@
 Quickstart
 ==========
 
-This guide will help you get started with litestar-email quickly.
+This guide walks through installing ``litestar-email`` (Python 3.11+) and sending your first email.
 
 Installation
 ------------
 
-Install the base package:
+.. tab-set::
+   :sync-group: pkg
 
-.. code-block:: bash
+   .. tab-item:: uv
+      :sync: uv
 
-    pip install litestar-email
+      .. code-block:: bash
 
-For production use with SMTP:
+         uv add litestar-email
 
-.. code-block:: bash
+   .. tab-item:: pip
+      :sync: pip
 
-    # SMTP backend (requires aiosmtplib)
-    pip install litestar-email[smtp]
+      .. code-block:: bash
 
-    # Amazon SES backend (requires botocore for SigV4 signing)
-    pip install litestar-email[ses]
+         pip install litestar-email
 
-    # Alternative HTTP transport (for API backends)
-    pip install litestar-email[aiohttp]
+   .. tab-item:: pdm
+      :sync: pdm
 
-.. note::
+      .. code-block:: bash
 
-   API backends (Resend, SendGrid, Mailgun, SES) use ``httpx`` which is bundled
-   with Litestar. No extra HTTP transport installation is needed.
+         pdm add litestar-email
+
+   .. tab-item:: poetry
+      :sync: poetry
+
+      .. code-block:: bash
+
+         poetry add litestar-email
+
+Install optional extras for the transports, backends, and integrations you use:
+
++--------------+--------------------------------------+--------------------------------------------------+
+| Extra        | Packages                             | Purpose                                          |
++==============+======================================+==================================================+
+| ``httpx2``   | ``httpx2>=2.13.1``                   | Default HTTP transport for API backends          |
++--------------+--------------------------------------+--------------------------------------------------+
+| ``aiohttp``  | ``aiohttp>=3.9.0``                   | Alternative HTTP transport for API backends      |
++--------------+--------------------------------------+--------------------------------------------------+
+| ``smtp``     | ``aiosmtplib>=3.0.0``                | Async SMTP backend (STARTTLS, SSL, ``XOAUTH2``)  |
++--------------+--------------------------------------+--------------------------------------------------+
+| ``ses``      | ``botocore>=1.31.0``                 | Amazon SES API v2 with SigV4 signing             |
++--------------+--------------------------------------+--------------------------------------------------+
+| ``google``   | ``google-auth>=2.0.0``               | Google ADC and Workspace delegation for Gmail    |
++--------------+--------------------------------------+--------------------------------------------------+
+| ``dishka``   | ``dishka>=1.10.1,<2``                | Optional Dishka DI provider                      |
++--------------+--------------------------------------+--------------------------------------------------+
+| ``queues``   | ``litestar-queues>=0.16.0``          | Optional ``litestar-queues`` task helpers        |
++--------------+--------------------------------------+--------------------------------------------------+
+| ``security`` | ``litestar-security>=0.10.0``        | Optional ``litestar-security`` dispatcher        |
++--------------+--------------------------------------+--------------------------------------------------+
+| ``all``      | All optional extras above            | Full development / multi-provider install        |
++--------------+--------------------------------------+--------------------------------------------------+
+
+.. tab-set::
+   :sync-group: pkg
+
+   .. tab-item:: uv
+      :sync: uv
+
+      .. code-block:: bash
+
+         uv add "litestar-email[smtp,httpx2]"
+
+   .. tab-item:: pip
+      :sync: pip
+
+      .. code-block:: bash
+
+         pip install "litestar-email[smtp,httpx2]"
+
+   .. tab-item:: pdm
+      :sync: pdm
+
+      .. code-block:: bash
+
+         pdm add "litestar-email[smtp,httpx2]"
+
+   .. tab-item:: poetry
+      :sync: poetry
+
+      .. code-block:: bash
+
+         poetry add "litestar-email[smtp,httpx2]"
 
 Basic Setup
 -----------
 
-Configure the email plugin with your Litestar application:
+Register :class:`~litestar_email.plugin.EmailPlugin` on your Litestar application:
 
 .. code-block:: python
 
     from litestar import Litestar
     from litestar_email import EmailConfig, EmailPlugin
 
-    # Development configuration (console output)
     config = EmailConfig(
         backend="console",
         from_email="noreply@example.com",
@@ -49,50 +110,48 @@ Configure the email plugin with your Litestar application:
 
     app = Litestar(plugins=[EmailPlugin(config=config)])
 
+Set ``enabled=False`` on :class:`~litestar_email.config.EmailConfig` to turn all sends into no-ops returning ``0`` without opening any backend connection.
+
 Sending Emails
 --------------
-
-Create and send email messages:
 
 .. code-block:: python
 
     from litestar_email import EmailMessage
 
-    # Create a message
     message = EmailMessage(
-        subject="Welcome!",
+        subject="Welcome",
         body="Thanks for signing up.",
         to=["user@example.com"],
     )
 
-    # Send using the configured service
     async with config.provide_service() as mailer:
         await mailer.send_message(message)
 
-When ``message.from_email`` is omitted, the service uses ``config.from_email`` and
-``config.from_name`` as defaults.
+When ``message.from_email`` is omitted, the service applies ``config.from_email`` and ``config.from_name``.
+
+Inside ``async with config.provide_service() as mailer:`` (and inside per-request Litestar DI), the backend connection opens lazily on the first non-empty send, stays open for subsequent sends in that block, and closes on exit.
 
 HTML Emails
 -----------
 
-Send emails with HTML content:
+Use :class:`~litestar_email.message.EmailMultiAlternatives` for multipart plain-text and HTML emails (``body`` defaults to ``""`` when sending HTML-only content):
 
 .. code-block:: python
 
-    message = EmailMessage(
-        subject="Welcome!",
-        body="Thanks for signing up.",  # Plain text fallback
+    from litestar_email import EmailMultiAlternatives
+
+    message = EmailMultiAlternatives(
+        subject="Welcome",
+        body="Thanks for signing up.",
+        html_body="<h1>Welcome</h1><p>Thanks for signing up.</p>",
         to=["user@example.com"],
     )
-    message.attach_alternative(
-        "<h1>Welcome!</h1><p>Thanks for signing up.</p>",
-        "text/html",
-    )
 
-Using Inside a Handler
-----------------------
+Dependency Injection
+--------------------
 
-The plugin registers a ``mailer`` dependency for handlers by default:
+The plugin registers an async-generator ``mailer`` dependency for route handlers and controller methods:
 
 .. code-block:: python
 
@@ -101,29 +160,29 @@ The plugin registers a ``mailer`` dependency for handlers by default:
 
     @get("/welcome/{email:str}")
     async def send_welcome(email: str, mailer: EmailService) -> dict[str, str]:
-        message = EmailMessage(
-            subject="Welcome!",
-            body="Thanks for signing up.",
-            to=[email],
+        await mailer.send_message(
+            EmailMessage(
+                subject="Welcome",
+                body="Thanks for signing up.",
+                to=[email],
+            )
         )
-
-        await mailer.send_message(message)
         return {"status": "sent"}
 
-For use outside Litestar, call ``config.get_service()`` for a one-off service or
-``config.provide_service()`` for batch sending.
+Requests that inject ``mailer`` without calling ``send_message()`` or ``send_messages()`` never open a network connection.
+
+Override the dependency and state keys on :class:`~litestar_email.config.EmailConfig` with ``email_service_dependency_key`` and ``email_service_state_key``.
 
 Events and Listeners
 --------------------
 
-Event listeners in Litestar execute outside request context and cannot receive
-DI-injected dependencies. Pass the mailer explicitly:
+Litestar event listeners run outside the request lifecycle. Pass ``config`` or create a managed service inside the listener:
 
 .. code-block:: python
 
-    from litestar import Litestar, get
+    from litestar import Litestar, Request, get
     from litestar.events import listener
-    from litestar_email import EmailConfig, EmailMessage, EmailPlugin, EmailService, SMTPConfig
+    from litestar_email import EmailConfig, EmailMessage, EmailPlugin, SMTPConfig
 
     config = EmailConfig(
         backend=SMTPConfig(host="localhost", port=1025),
@@ -132,30 +191,24 @@ DI-injected dependencies. Pass the mailer explicitly:
     )
 
     @get("/register/{email:str}")
-    async def register(email: str, mailer: EmailService) -> dict[str, str]:
-        # Pass the DI-injected mailer to the event
-        request.app.emit("user.registered", email, mailer=mailer)
+    async def register(email: str, request: Request) -> dict[str, str]:
+        request.app.emit("user.registered", email)
         return {"status": "queued"}
 
     @listener("user.registered")
-    async def on_user_registered(email: str, mailer: EmailService) -> None:
-        # mailer is passed explicitly from emit(), not injected via DI
-        await mailer.send_message(
-            EmailMessage(subject="Welcome!", body="Thanks for signing up.", to=[email]),
-        )
+    async def on_user_registered(email: str) -> None:
+        async with config.provide_service() as mailer:
+            await mailer.send_message(
+                EmailMessage(subject="Welcome", body="Thanks for signing up.", to=[email]),
+            )
 
     app = Litestar(
         plugins=[EmailPlugin(config=config)],
         listeners=[on_user_registered],
     )
 
-You can override the dependency and state keys via ``EmailConfig`` if needed:
-``email_service_dependency_key="email_service"`` and ``email_service_state_key="email_service"``.
-
 Attachments
 -----------
-
-Add file attachments to emails:
 
 .. code-block:: python
 
@@ -173,5 +226,7 @@ Add file attachments to emails:
 Next Steps
 ----------
 
-- :doc:`backends` - Configure production email backends
-- :doc:`testing` - Test email functionality with Mailpit
+- :doc:`backends` — Configure local and production backends
+- :doc:`templates` — Render HTML templates with automatic plain-text fallback
+- :doc:`extensions` — Optional Dishka, ``litestar-queues``, and ``litestar-security`` integrations
+- :doc:`testing` — Test delivery with ``InMemoryBackend``, ``FileBackend``, Mailpit, and ``httpx2.MockTransport``

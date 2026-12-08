@@ -1,6 +1,6 @@
 """Utilities for litestar-email.
 
-This package provides utilities for dependency checking and module loading.
+Provides cached optional dependency checks and ``ensure_*`` guard helpers.
 """
 
 from litestar_email.utils.dependencies import (
@@ -12,7 +12,12 @@ from litestar_email.utils.dependencies import (
 from litestar_email.utils.module_loader import (
     ensure_aiohttp,
     ensure_aiosmtplib,
-    ensure_httpx,
+    ensure_botocore,
+    ensure_dishka,
+    ensure_google_auth,
+    ensure_httpx2,
+    ensure_litestar_queues,
+    ensure_litestar_security,
 )
 
 __all__ = (
@@ -20,7 +25,12 @@ __all__ = (
     "dependency_flag",
     "ensure_aiohttp",
     "ensure_aiosmtplib",
-    "ensure_httpx",
+    "ensure_botocore",
+    "ensure_dishka",
+    "ensure_google_auth",
+    "ensure_httpx2",
+    "ensure_litestar_queues",
+    "ensure_litestar_security",
     "module_available",
     "reset_dependency_cache",
 )
