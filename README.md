@@ -116,7 +116,7 @@ assert InMemoryBackend.outbox[0].subject == "Welcome"
 - [Use another dependency injection container](https://litestar-org.github.io/litestar-email/usage/extensions.html)
 - [Test against a local mail server](https://litestar-org.github.io/litestar-email/usage/testing.html)
 
-Requires Python 3.11+ and Litestar 2.25+. Litestar 3 support is tested against its development branch.
+Requires Python 3.11+ and Litestar 2.25+.
 
 ## Contributing
 
