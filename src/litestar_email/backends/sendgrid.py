@@ -111,5 +111,6 @@ class SendGridBackend(_HTTPAPIBackend):
                 for filename, attach_content, mimetype in message.attachments
             ]
 
-        response = await transport.post(SENDGRID_API_URL, json=payload)
+        url = f"{self._config.api_url.rstrip('/')}/v3/mail/send" if self._config.api_url else SENDGRID_API_URL
+        response = await transport.post(url, json=payload)
         await self._raise_for_status(response)

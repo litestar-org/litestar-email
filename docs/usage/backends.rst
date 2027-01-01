@@ -183,7 +183,7 @@ Gmail REST API Backend
 Resend Backend
 --------------
 
-:class:`~litestar_email.backends.resend.ResendBackend` sends messages via the `Resend HTTP API <https://resend.com/>`_, including attachment ``content_type``, custom headers, HTML alternatives, and single or multiple ``reply_to`` addresses.
+:class:`~litestar_email.backends.resend.ResendBackend` sends messages via the `Resend HTTP API <https://resend.com/>`_, including attachment ``content_type``, custom headers, HTML alternatives, and single or multiple ``reply_to`` addresses. Set ``api_url`` to route requests to a custom base URL or local email mock instead of ``https://api.resend.com``.
 
 .. code-block:: python
 
@@ -197,7 +197,7 @@ Resend Backend
 SendGrid Backend
 ----------------
 
-:class:`~litestar_email.backends.sendgrid.SendGridBackend` sends messages via the `SendGrid v3 API <https://sendgrid.com/>`_. Single ``reply_to`` values map to ``reply_to``; multiple entries automatically map to ``reply_to_list``.
+:class:`~litestar_email.backends.sendgrid.SendGridBackend` sends messages via the `SendGrid v3 API <https://sendgrid.com/>`_. Single ``reply_to`` values map to ``reply_to``; multiple entries automatically map to ``reply_to_list``. Set ``api_url`` to route requests to a custom base URL or local email mock instead of ``https://api.sendgrid.com``.
 
 .. code-block:: python
 
@@ -211,7 +211,7 @@ SendGrid Backend
 Mailgun Backend
 ---------------
 
-:class:`~litestar_email.backends.mailgun.MailgunBackend` delivers multipart form-data via the `Mailgun HTTP API <https://mailgun.com/>`_ for US (``region="us"``) and EU (``region="eu"``) endpoints. Custom headers are prefixed with ``h:`` and multiple ``reply_to`` addresses are comma-joined in ``h:Reply-To``.
+:class:`~litestar_email.backends.mailgun.MailgunBackend` delivers multipart form-data via the `Mailgun HTTP API <https://mailgun.com/>`_ for US (``region="us"``) and EU (``region="eu"``) endpoints. Custom headers are prefixed with ``h:`` and multiple ``reply_to`` addresses are comma-joined in ``h:Reply-To``. Set ``api_url`` to override the regional base URL with a custom endpoint or local email mock.
 
 .. code-block:: python
 
