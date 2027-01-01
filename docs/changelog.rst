@@ -23,7 +23,7 @@ Added
 Changed
 ^^^^^^^
 
-- Raise the minimum ``litestar`` dependency from ``>=2.24.0`` to ``>=2.25.0`` and declare ``msgspec>=0.19.0`` directly.
+- Raise the minimum ``litestar`` dependency from ``>=2.24.0`` to ``>=2.25.0``.
 - Remove ``allow-direct-references`` from ``[tool.hatch.metadata]`` and narrow the ``tests`` dependency group to ``litestar`` plus ``httpx>=0.29``.
 - Replace single-context-manager ``AsyncExitStack`` usage in ``EmailConfig._provide_service_dependency`` with ``async with``.
 - Consolidate duplicate MIME byte serialization, ``text/html`` alternative lookup, and the ``OPTIONAL_DEPENDENCIES`` map across backends and ``litestar_email.utils.module_loader``.

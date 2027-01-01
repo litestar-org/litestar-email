@@ -21,7 +21,7 @@ classifiers = [
   "Topic :: Software Development :: Libraries :: Python Modules",
   "Typing :: Typed",
 ]
-dependencies = ["litestar>=2.25.0", "msgspec>=0.19.0"]
+dependencies = ["litestar>=2.25.0"]
 description = "Email plugin for Litestar"
 keywords = ["email", "gmail", "litestar", "mailgun", "resend", "sendgrid", "ses", "smtp"]
 license = { text = "MIT" }
@@ -240,21 +240,7 @@ zuban = false
 # Ruff  #
 #########
 [tool.ruff]
-exclude = [
-  ".agents",
-  ".direnv",
-  ".eggs",
-  ".git",
-  ".mypy_cache",
-  ".ruff_cache",
-  ".venv",
-  "__pycache__",
-  "build",
-  "dist",
-  "docs/_build",
-  "node_modules",
-  "site",
-]
+extend-exclude = [".agents", "docs/_build", "node_modules", "site"]
 include = [
   "docs/**/*.py",
   "pyproject.toml",
@@ -278,49 +264,20 @@ skip-magic-trailing-comma = true
 [tool.ruff.lint]
 fixable = ["ALL"]
 ignore = [
-  "A003",
-  "A005",
   "ANN401",
-  "ARG001",
   "ARG002",
-  "B010",
-  "B027",
   "COM812",
   "CPY001",
   "D100",
-  "D101",
-  "D102",
-  "D103",
-  "D104",
-  "D105",
-  "D106",
-  "D107",
-  "D202",
-  "D205",
-  "D415",
-  "DOC201",
-  "DOC501",
-  "DOC502",
   "E501",
-  "FA100",
   "FBT",
-  "FIX002",
   "ISC001",
-  "PERF203",
   "PLC0415",
-  "PLC2701",
   "PLR0913",
-  "PLR0917",
-  "PLR6301",
-  "PLW2901",
-  "RUF012",
   "RUF029",
-  "TD",
   "UP037",
 ]
-preview = true
 select = ["ALL"]
-dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
@@ -338,8 +295,10 @@ ban-relative-imports = "all"
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401", "D104", "E402"]
 "docs/**/*.*" = ["A001", "D", "INP001", "S", "TC"]
-"src/litestar_email/config.py" = ["ASYNC119"]
+"src/litestar_email/_compat.py" = ["B010"]
+"src/litestar_email/backends/base.py" = ["B027"]
 "src/litestar_email/transports/*.py" = ["ASYNC109"]
+"src/litestar_email/typing.py" = ["A005"]
 "src/tests/**/*" = [
   "ANN001",
   "ANN201",
@@ -349,7 +308,6 @@ ban-relative-imports = "all"
   "ERA001",
   "FA102",
   "PLR2004",
-  "PLR6301",
   "PT",
   "S",
   "SLF001",
@@ -360,9 +318,6 @@ ban-relative-imports = "all"
 
 [tool.ruff.lint.mccabe]
 max-complexity = 12
-
-[tool.ruff.lint.pep8-naming]
-classmethod-decorators = ["classmethod"]
 
 ##############
 # Slotscheck #
