@@ -101,48 +101,54 @@ Every HTTP API backend config accepts a custom ``http_transport`` class, so you 
             await backend.send_messages([EmailMessage(subject="Test", body="Body", to=["r@example.com"])])
         assert exc_info.value.retry_after == 60
 
-Mailpit Integration
--------------------
+Container Integration with ``pytest-databases``
+-----------------------------------------------
 
-`Mailpit <https://github.com/axllent/mailpit>`_ provides a local SMTP server (port ``1025``) with a web UI and REST API (port ``8025``).
+Use `pytest-databases <https://github.com/litestar-org/pytest-databases>`_ (``>=0.22.0``) to run ephemeral `Mailpit <https://github.com/axllent/mailpit>`_ and MailDotNull containers on Docker or Podman without starting containers manually. Pass ``--skip-unavailable-runtime`` to skip container tests when no daemon is running.
+
+Register only the plugins you need in your root ``conftest.py`` (or call ``register_plugins(config, "mailpit", "maildotnull")`` in an integration subdirectory ``conftest.py``):
+
+.. code-block:: python
+
+    from pytest_databases.docker.maildotnull import MailDotNullService
+    from pytest_databases.docker.mailpit import MailpitService
+
+    from litestar_email import EmailConfig, EmailMessage, ResendConfig, SMTPConfig
+
+    pytest_plugins = ("pytest_databases.docker.mailpit", "pytest_databases.docker.maildotnull")
+
+    async def test_smtp_sends_email(mailpit_inbox: MailpitService) -> None:
+        config = EmailConfig(
+            backend=SMTPConfig(**mailpit_inbox.connection_config),
+            from_email="test@example.com",
+        )
+        async with config.provide_service() as mailer:
+            count = await mailer.send_message(
+                EmailMessage(subject="Integration Test", body="Hello Mailpit", to=["recipient@example.com"])
+            )
+        assert count == 1
+        messages = mailpit_inbox.wait_for_messages(1, timeout=5.0)
+        assert messages[0]["Subject"] == "Integration Test"
+
+    async def test_resend_sends_email(maildotnull_inbox: MailDotNullService) -> None:
+        config = EmailConfig(
+            backend=ResendConfig(
+                api_key="re_test_key",
+                api_url=maildotnull_inbox.provider_base_url("resend"),
+            ),
+            from_email="test@example.com",
+        )
+        async with config.provide_service() as mailer:
+            assert await mailer.send_message(EmailMessage(subject="API Test", body="Hello", to=["u@example.com"])) == 1
+        messages = maildotnull_inbox.wait_for_messages(1, timeout=5.0)
+        assert messages[0]["subject"] == "API Test"
+
+``mailpit_inbox`` and ``maildotnull_inbox`` clear captured messages before and after each test, and ``maildotnull_inbox`` also resets fault-injection settings (such as ``error_testing(http="rate-limit")``). Under ``pytest-xdist``, both default to one container per worker so tests stay isolated.
+
+For manual local inspection outside pytest, run:
 
 .. code-block:: bash
 
     make start-mail
     make stop-mail
     make mail-logs
-
-Configure :class:`~litestar_email.config.EmailConfig` by passing :class:`~litestar_email.config.SMTPConfig` as ``backend``:
-
-.. code-block:: python
-
-    import pytest
-    from litestar_email import EmailConfig, EmailMessage, SMTPConfig
-    from tools.mailpit import MailpitContainer
-
-    @pytest.fixture(scope="session")
-    def mailpit() -> MailpitContainer:
-        container = MailpitContainer()
-        if not container.is_available:
-            pytest.skip("Docker/Podman not available")
-        container.start()
-        yield container
-        container.stop()
-
-    @pytest.fixture
-    def email_config(mailpit: MailpitContainer) -> EmailConfig:
-        return EmailConfig(
-            backend=SMTPConfig(host=mailpit.smtp_host, port=mailpit.smtp_port),
-            from_email="test@example.com",
-        )
-
-    async def test_smtp_sends_email(email_config: EmailConfig, mailpit: MailpitContainer) -> None:
-        mailpit.clear_messages()
-        async with email_config.provide_service() as mailer:
-            count = await mailer.send_message(
-                EmailMessage(subject="Integration Test", body="Hello Mailpit", to=["recipient@example.com"])
-            )
-        assert count == 1
-        messages = mailpit.get_messages()
-        assert len(messages) == 1
-        assert messages[0]["Subject"] == "Integration Test"

@@ -19,6 +19,7 @@ Added
 - :meth:`EmailConfig.build_dependencies() <litestar_email.config.EmailConfig.build_dependencies>` to construct dependency mappings for a resolved scope.
 - :meth:`TemplateRenderer.is_cached() <litestar_email.templates.TemplateRenderer.is_cached>` and :meth:`TemplateRenderer.preload() <litestar_email.templates.TemplateRenderer.preload>` for checking and warming cached templates before rendering.
 - Optional ``api_url`` base URL override on :class:`~litestar_email.config.ResendConfig`, :class:`~litestar_email.config.SendGridConfig`, and :class:`~litestar_email.config.MailgunConfig` for custom endpoints or local email mocks.
+- Container-backed Mailpit and MailDotNull integration tests using ``pytest-databases`` (replacing ``tools/mailpit.py``) and a dedicated CI integration job.
 - CI coverage for Litestar ``main`` (with ``-W error::litestar.exceptions.LitestarDeprecationWarning``) and a bare-install wheel smoke test building a Litestar app without CLI or optional extra packages.
 
 Changed

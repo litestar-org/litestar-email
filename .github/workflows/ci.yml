@@ -198,6 +198,32 @@ jobs:
               raise AssertionError("SMTPBackend() should raise MissingDependencyError without smtp extra")
           PY
 
+  test_integration:
+    name: "test (integration)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.14
+
+      - name: Install dependencies
+        run: uv sync --no-dev --all-extras --group test --group integration --python 3.14
+
+      - name: Run Mailpit and MailDotNull integration tests
+        run: uv run --no-sync pytest src/tests/integration -v
+
   test_litestar_main:
     name: "test (litestar@main)"
     runs-on: ubuntu-latest
@@ -252,4 +278,4 @@ jobs:
         run: |
           uv venv --python 3.14 /tmp/litestar-email-main-test
           uv pip install --python /tmp/litestar-email-main-test/bin/python --prerelease=if-necessary ".[aiohttp,google,httpx2,queues,ses,smtp]" "litestar[testing] @ git+https://github.com/litestar-org/litestar.git@main" "httpx>=0.29,<1" pytest anyio aioresponses pytest-mock pytest-timeout pytest-xdist svcs
-          /tmp/litestar-email-main-test/bin/pytest src/tests -W error::litestar.exceptions.LitestarDeprecationWarning
+          /tmp/litestar-email-main-test/bin/pytest src/tests --ignore=src/tests/integration -W error::litestar.exceptions.LitestarDeprecationWarning

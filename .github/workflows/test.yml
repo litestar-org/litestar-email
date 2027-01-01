@@ -48,19 +48,19 @@ jobs:
       - name: Install dependencies
         env:
           UV_PYTHON: ${{ inputs.python-version }}
-        run: uv sync --no-dev --all-extras --group tests
+        run: uv sync --no-dev --all-extras --group test --group extensions
 
       - name: Test
         if: ${{ !inputs.coverage }}
         env:
           UV_PYTHON: ${{ inputs.python-version }}
-        run: uv run --no-sync pytest src/tests -n 2
+        run: uv run --no-sync pytest src/tests --ignore=src/tests/integration -n 2
 
       - name: Test with coverage
         if: ${{ inputs.coverage }}
         env:
           UV_PYTHON: ${{ inputs.python-version }}
-        run: uv run --no-sync pytest src/tests --cov=litestar_email --cov-report=xml -n 2
+        run: uv run --no-sync pytest src/tests --ignore=src/tests/integration --cov=litestar_email --cov-report=xml -n 2
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: ${{ inputs.coverage }}

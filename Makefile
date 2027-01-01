@@ -157,18 +157,27 @@ clean:                                              ## Cleanup temporary build a
 # =============================================================================
 
 .PHONY: test
-test:                                               ## Run the tests
-	@echo "${INFO} Running test cases..."
-	@uv run pytest src/tests
-	@echo "${OK} Tests complete"
+test:                                               ## Run unit tests (no container runtime required)
+	@echo "${INFO} Running unit tests..."
+	@uv run pytest src/tests --ignore=src/tests/integration
+	@echo "${OK} Unit tests complete"
+
+.PHONY: test-integration
+test-integration:                                   ## Run container-backed Mailpit and MailDotNull integration tests
+	@echo "${INFO} Running integration tests..."
+	@uv run pytest src/tests/integration -v
+	@echo "${OK} Integration tests complete"
 
 .PHONY: test-all
-test-all: test                                      ## Run all tests
+test-all:                                           ## Run unit and integration tests
+	@echo "${INFO} Running all tests..."
+	@uv run pytest src/tests
+	@echo "${OK} All tests complete"
 
 .PHONY: coverage
-coverage:                                           ## Run tests with coverage report
+coverage:                                           ## Run unit tests with coverage report
 	@echo "${INFO} Running tests with coverage..."
-	@uv run pytest src/tests --cov -n auto
+	@uv run pytest src/tests --ignore=src/tests/integration --cov -n auto
 	@uv run coverage html >/dev/null 2>&1
 	@uv run coverage xml >/dev/null 2>&1
 	@echo "${OK} Coverage report generated"
@@ -232,7 +241,7 @@ check-all: lint test-all coverage                   ## Run all checks (lint, tes
 # =============================================================================
 
 .PHONY: start-mail
-start-mail:                                         ## Start Mailpit for email testing
+start-mail:                                         ## Start Mailpit for manual local inspection
 	@echo "${INFO} Starting Mailpit..."
 	@docker run -d --name mailpit -p 8025:8025 -p 1025:1025 axllent/mailpit >/dev/null 2>&1 || \
 		(docker start mailpit >/dev/null 2>&1 && echo "${OK} Mailpit already exists, starting...") || \
