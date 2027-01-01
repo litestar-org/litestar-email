@@ -5,15 +5,29 @@ from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import aiohttp
+import httpx
 import httpx2
 import pytest
 
 import litestar_email.transports as transports_module
 from litestar_email.exceptions import EmailConnectionError, MissingDependencyError
-from litestar_email.transports import AiohttpResponse, AiohttpTransport, Httpx2Response, Httpx2Transport, get_transport
+from litestar_email.transports import (
+    AiohttpResponse,
+    AiohttpTransport,
+    Httpx2Response,
+    Httpx2Transport,
+    HttpxResponse,
+    HttpxTransport,
+    get_transport,
+)
 from litestar_email.utils import dependencies
 
 pytestmark = pytest.mark.anyio
+
+_HTTPX_CASES = [
+    pytest.param("httpx", httpx, HttpxTransport, HttpxResponse, id="httpx"),
+    pytest.param("httpx2", httpx2, Httpx2Transport, Httpx2Response, id="httpx2"),
+]
 
 
 def _make_async_cm(response: MagicMock) -> MagicMock:
@@ -25,33 +39,25 @@ def _make_async_cm(response: MagicMock) -> MagicMock:
 
 
 def test_get_transport_default() -> None:
-    """Test get_transport returns Httpx2Transport by default."""
+    """Test get_transport returns HttpxTransport by default and keeps httpx2 distinct."""
     transport = get_transport()
-    assert isinstance(transport, Httpx2Transport)
+    assert isinstance(transport, HttpxTransport)
+    assert Httpx2Transport not in HttpxTransport.__mro__
+    assert HttpxTransport not in Httpx2Transport.__mro__
 
 
-def test_get_transport_httpx2_explicit() -> None:
-    """Test get_transport with explicit httpx2."""
-    transport = get_transport("httpx2")
-    assert isinstance(transport, Httpx2Transport)
-
-
-def test_get_transport_aiohttp() -> None:
-    """Test get_transport with aiohttp."""
-    transport = get_transport("aiohttp")
-    assert isinstance(transport, AiohttpTransport)
+@pytest.mark.parametrize(
+    ("name", "expected_cls"), [("httpx", HttpxTransport), ("httpx2", Httpx2Transport), ("aiohttp", AiohttpTransport)]
+)
+def test_get_transport_by_name(name: str, expected_cls: type[Any]) -> None:
+    """Test get_transport resolves httpx, httpx2, and aiohttp by name."""
+    assert isinstance(get_transport(name), expected_cls)
 
 
 def test_get_transport_unknown_raises() -> None:
     """Test get_transport raises ValueError for unknown transport."""
     with pytest.raises(ValueError, match="Unknown transport"):
         get_transport("unknown")
-
-
-def test_get_transport_legacy_httpx_rejected() -> None:
-    """Test get_transport rejects legacy httpx string after httpx2 cutover."""
-    with pytest.raises(ValueError, match="Unknown transport"):
-        get_transport("httpx")
 
 
 def test_get_transport_custom_class() -> None:
@@ -68,17 +74,23 @@ def test_get_transport_custom_class() -> None:
     assert transport.initialized is True
 
 
-def test_httpx2_transport_requires_httpx2(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Test Httpx2Transport raises MissingDependencyError if httpx2 is not installed."""
-    monkeypatch.setattr(dependencies, "_dependency_cache", {"httpx2": False})
+@pytest.mark.parametrize(("pkg_name", "_client_mod", "transport_cls", "_response_cls"), _HTTPX_CASES)
+def test_httpx_transport_requires_package(
+    monkeypatch: pytest.MonkeyPatch, pkg_name: str, _client_mod: Any, transport_cls: type[Any], _response_cls: type[Any]
+) -> None:
+    """Test HttpxTransport and Httpx2Transport raise MissingDependencyError when their package is absent."""
+    monkeypatch.setattr(dependencies, "_dependency_cache", {pkg_name: False})
 
-    with pytest.raises(MissingDependencyError, match="httpx2"):
-        Httpx2Transport()
+    with pytest.raises(MissingDependencyError, match=pkg_name):
+        transport_cls()
 
 
-async def test_httpx2_transport_open_close() -> None:
-    """Test Httpx2Transport open/close lifecycle and idempotent second open."""
-    transport = Httpx2Transport()
+@pytest.mark.parametrize(("_pkg_name", "_client_mod", "transport_cls", "_response_cls"), _HTTPX_CASES)
+async def test_httpx_transport_open_close(
+    _pkg_name: str, _client_mod: Any, transport_cls: type[Any], _response_cls: type[Any]
+) -> None:
+    """Test httpx-family transport open/close lifecycle and idempotent second open."""
+    transport = transport_cls()
     initial_client = transport._client
     assert initial_client is None
 
@@ -93,39 +105,49 @@ async def test_httpx2_transport_open_close() -> None:
     assert transport._client is None
 
 
-async def test_httpx2_transport_context_manager() -> None:
-    """Test Httpx2Transport closes client when exiting async context."""
-    async with Httpx2Transport() as transport:
+@pytest.mark.parametrize(("_pkg_name", "_client_mod", "transport_cls", "_response_cls"), _HTTPX_CASES)
+async def test_httpx_transport_context_manager(
+    _pkg_name: str, _client_mod: Any, transport_cls: type[Any], _response_cls: type[Any]
+) -> None:
+    """Test httpx-family transport closes client when exiting async context."""
+    async with transport_cls() as transport:
         await transport.open()
         assert transport._client is not None
 
     assert transport._client is None
 
 
-async def test_httpx2_transport_post_not_initialized() -> None:
-    """Test Httpx2Transport.post raises RuntimeError if not initialized."""
-    transport = Httpx2Transport()
+@pytest.mark.parametrize(("_pkg_name", "_client_mod", "transport_cls", "_response_cls"), _HTTPX_CASES)
+async def test_httpx_transport_post_not_initialized(
+    _pkg_name: str, _client_mod: Any, transport_cls: type[Any], _response_cls: type[Any]
+) -> None:
+    """Test httpx-family transport post raises RuntimeError if not initialized."""
+    transport = transport_cls()
 
     with pytest.raises(RuntimeError, match="Transport not initialized"):
         await transport.post("https://example.com", json={})
 
 
-async def test_httpx2_transport_post_json_with_mock_transport() -> None:
-    """Test Httpx2Transport.post sends JSON payload through httpx2.MockTransport."""
+@pytest.mark.parametrize(("_pkg_name", "client_mod", "transport_cls", "response_cls"), _HTTPX_CASES)
+async def test_httpx_transport_post_json_with_mock_transport(
+    _pkg_name: str, client_mod: Any, transport_cls: type[Any], response_cls: type[Any]
+) -> None:
+    """Test httpx-family transport sends JSON payload through MockTransport."""
     captured: dict[str, Any] = {}
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
+    def handler(request: Any) -> Any:
         captured["url"] = str(request.url)
         captured["auth"] = request.headers.get("authorization")
         captured["json"] = json.loads(request.content.decode("utf-8"))
-        return httpx2.Response(200, text="OK", headers={"Content-Type": "application/json"})
+        return client_mod.Response(200, text="OK", headers={"Content-Type": "application/json"})
 
-    async with Httpx2Transport(transport=httpx2.MockTransport(handler)) as transport:
+    async with transport_cls(transport=client_mod.MockTransport(handler)) as transport:
         await transport.open(headers={"Authorization": "Bearer test"})
         response = await transport.post(
             "https://api.example.com/emails", json={"to": "test@example.com", "subject": "Test"}
         )
 
+    assert isinstance(response, response_cls)
     assert response.status_code == 200
     assert await response.text() == "OK"
     assert captured["url"] == "https://api.example.com/emails"
@@ -133,18 +155,21 @@ async def test_httpx2_transport_post_json_with_mock_transport() -> None:
     assert captured["json"] == {"to": "test@example.com", "subject": "Test"}
 
 
-async def test_httpx2_transport_post_form_data_and_base_url() -> None:
-    """Test Httpx2Transport.post supports form-data, files, auth, and base_url."""
+@pytest.mark.parametrize(("_pkg_name", "client_mod", "transport_cls", "_response_cls"), _HTTPX_CASES)
+async def test_httpx_transport_post_form_data_and_base_url(
+    _pkg_name: str, client_mod: Any, transport_cls: type[Any], _response_cls: type[Any]
+) -> None:
+    """Test httpx-family transport supports form-data, files, auth, and base_url."""
     captured: dict[str, Any] = {}
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
+    def handler(request: Any) -> Any:
         captured["url"] = str(request.url)
         captured["auth"] = request.headers.get("authorization")
         captured["content_type"] = request.headers.get("content-type", "")
         captured["body"] = request.content.decode("utf-8")
-        return httpx2.Response(200, text="OK")
+        return client_mod.Response(200, text="OK")
 
-    async with Httpx2Transport(transport=httpx2.MockTransport(handler)) as transport:
+    async with transport_cls(transport=client_mod.MockTransport(handler)) as transport:
         await transport.open(auth=("api", "key-xxx"), base_url="https://api.mailgun.net")
         response = await transport.post(
             "/v3/domain/messages",
@@ -159,30 +184,43 @@ async def test_httpx2_transport_post_form_data_and_base_url() -> None:
     assert "file.txt" in captured["body"]
 
 
+@pytest.mark.parametrize(("_pkg_name", "client_mod", "transport_cls", "_response_cls"), _HTTPX_CASES)
 @pytest.mark.parametrize(
-    ("exc", "match"),
+    ("exc_attr", "detail", "match"),
     [
-        (httpx2.ReadTimeout("timed out"), "Request timed out"),
-        (httpx2.ConnectError("connection refused"), "Connection failed"),
-        (httpx2.WriteError("broken pipe"), "Connection failed"),
+        ("ReadTimeout", "timed out", "Request timed out"),
+        ("ConnectError", "connection refused", "Connection failed"),
+        ("WriteError", "broken pipe", "Connection failed"),
     ],
 )
-async def test_httpx2_transport_wraps_errors(exc: Exception, match: str) -> None:
-    """Test Httpx2Transport wraps timeout and transport errors into EmailConnectionError."""
+async def test_httpx_transport_wraps_errors(
+    _pkg_name: str,
+    client_mod: Any,
+    transport_cls: type[Any],
+    _response_cls: type[Any],
+    exc_attr: str,
+    detail: str,
+    match: str,
+) -> None:
+    """Test httpx-family transport wraps timeout and transport errors into EmailConnectionError."""
+    exc = getattr(client_mod, exc_attr)(detail)
 
-    def handler(_request: httpx2.Request) -> httpx2.Response:
+    def handler(_request: Any) -> Any:
         raise exc
 
-    async with Httpx2Transport(transport=httpx2.MockTransport(handler)) as transport:
+    async with transport_cls(transport=client_mod.MockTransport(handler)) as transport:
         await transport.open()
         with pytest.raises(EmailConnectionError, match=match):
             await transport.post("https://api.example.com/emails", json={})
 
 
-async def test_httpx2_response_get_header() -> None:
-    """Test Httpx2Response.get_header method with case-insensitive lookup."""
-    raw = httpx2.Response(429, text="Rate limited", headers={"Retry-After": "60", "Content-Type": "text/plain"})
-    response = Httpx2Response(raw)
+@pytest.mark.parametrize(("_pkg_name", "client_mod", "_transport_cls", "response_cls"), _HTTPX_CASES)
+async def test_httpx_response_get_header(
+    _pkg_name: str, client_mod: Any, _transport_cls: type[Any], response_cls: type[Any]
+) -> None:
+    """Test httpx-family response get_header method with case-insensitive lookup."""
+    raw = client_mod.Response(429, text="Rate limited", headers={"Retry-After": "60", "Content-Type": "text/plain"})
+    response = response_cls(raw)
     assert response.get_header("Retry-After") == "60"
     assert response.get_header("retry-after") == "60"
     assert response.get_header("Content-Type") == "text/plain"
@@ -350,7 +388,10 @@ async def test_aiohttp_transport_with_auth() -> None:
         assert closed_base is None
 
 
-@pytest.mark.parametrize("attr", ["Httpx2Transport", "Httpx2Response", "AiohttpTransport", "AiohttpResponse"])
+@pytest.mark.parametrize(
+    "attr",
+    ["HttpxTransport", "HttpxResponse", "Httpx2Transport", "Httpx2Response", "AiohttpTransport", "AiohttpResponse"],
+)
 def test_lazy_imports(attr: str) -> None:
     """Test transport classes and responses are lazily exported."""
     assert getattr(transports_module, attr) is not None

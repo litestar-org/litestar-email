@@ -13,7 +13,7 @@ from io import BytesIO
 from typing import TYPE_CHECKING, Any, ClassVar, Self
 
 from litestar_email.exceptions import EmailAuthenticationError, EmailDeliveryError, EmailRateLimitError
-from litestar_email.utils.module_loader import ensure_aiohttp, ensure_httpx2
+from litestar_email.utils.module_loader import ensure_aiohttp, ensure_httpx, ensure_httpx2
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -215,7 +215,9 @@ class _HTTPAPIBackend(BaseEmailBackend):
         super().__init__(
             fail_silently=fail_silently, default_from_email=default_from_email, default_from_name=default_from_name
         )
-        if http_transport == "httpx2":
+        if http_transport == "httpx":
+            ensure_httpx()
+        elif http_transport == "httpx2":
             ensure_httpx2()
         elif http_transport == "aiohttp":
             ensure_aiohttp()

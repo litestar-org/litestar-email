@@ -42,7 +42,9 @@ Install optional extras for the transports, backends, and integrations you use:
 +--------------+--------------------------------------+--------------------------------------------------+
 | Extra        | Packages                             | Purpose                                          |
 +==============+======================================+==================================================+
-| ``httpx2``   | ``httpx2>=2.13.1``                   | Default HTTP transport for API backends          |
+| ``httpx``    | ``httpx>=0.29``                      | Default HTTP transport for API backends          |
++--------------+--------------------------------------+--------------------------------------------------+
+| ``httpx2``   | ``httpx2>=2.13.1``                   | Alternative HTTP transport for API backends      |
 +--------------+--------------------------------------+--------------------------------------------------+
 | ``aiohttp``  | ``aiohttp>=3.9.0``                   | Alternative HTTP transport for API backends      |
 +--------------+--------------------------------------+--------------------------------------------------+
@@ -67,28 +69,28 @@ Install optional extras for the transports, backends, and integrations you use:
 
       .. code-block:: bash
 
-         uv add "litestar-email[smtp,httpx2]"
+         uv add "litestar-email[smtp,httpx]"
 
    .. tab-item:: pip
       :sync: pip
 
       .. code-block:: bash
 
-         pip install "litestar-email[smtp,httpx2]"
+         pip install "litestar-email[smtp,httpx]"
 
    .. tab-item:: pdm
       :sync: pdm
 
       .. code-block:: bash
 
-         pdm add "litestar-email[smtp,httpx2]"
+         pdm add "litestar-email[smtp,httpx]"
 
    .. tab-item:: poetry
       :sync: poetry
 
       .. code-block:: bash
 
-         poetry add "litestar-email[smtp,httpx2]"
+         poetry add "litestar-email[smtp,httpx]"
 
 Basic Setup
 -----------
@@ -246,4 +248,4 @@ Next Steps
 - :doc:`backends` — Configure local and production backends
 - :doc:`templates` — Render HTML templates with automatic plain-text fallback
 - :doc:`extensions` — External DI containers, ``litestar-queues``, and ``litestar-security`` integrations
-- :doc:`testing` — Test delivery with ``InMemoryBackend``, ``FileBackend``, Mailpit, and ``httpx2.MockTransport``
+- :doc:`testing` — Test delivery with ``InMemoryBackend``, ``FileBackend``, Mailpit, and ``httpx.MockTransport``

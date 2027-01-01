@@ -46,11 +46,13 @@ all = [
   "aiosmtplib>=3.0.0",
   "botocore>=1.31.0",
   "google-auth[requests]>=2.22.0",
+  "httpx>=0.29",
   "httpx2>=2.13.1",
   "litestar-queues>=0.21.0",
   "litestar-security>=0.13.0",
 ]
 google = ["google-auth[requests]>=2.22.0"]
+httpx = ["httpx>=0.29"]
 httpx2 = ["httpx2>=2.13.1"]
 queues = ["litestar-queues>=0.21.0"]
 security = ["litestar-security>=0.13.0"]
@@ -140,6 +142,7 @@ backends = [
   "aiosmtplib>=3.0.0",
   "botocore>=1.31.0",
   "google-auth[requests]>=2.22.0",
+  "httpx>=0.29",
   "httpx2>=2.13.1",
 ]
 build = ["bump-my-version"]

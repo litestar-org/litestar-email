@@ -1,7 +1,7 @@
 Testing Email Functionality
 ===========================
 
-``litestar-email`` provides built-in backends and native ``httpx2.MockTransport`` injection so tests stay fast and isolated.
+``litestar-email`` provides built-in backends and native ``httpx.MockTransport`` injection so tests stay fast and isolated.
 
 InMemoryBackend
 ---------------
@@ -58,32 +58,32 @@ Write inspectable RFC 5322 ``.eml`` or ``.txt`` files into pytest's ``tmp_path``
         parsed = email.message_from_bytes(files[0].read_bytes())
         assert parsed["Subject"] == "Receipt"
 
-Mocking API Backends with ``httpx2.MockTransport``
---------------------------------------------------
+Mocking API Backends with ``httpx.MockTransport``
+-------------------------------------------------
 
-Every HTTP API backend config accepts a custom ``http_transport`` class, so you can pass :class:`~litestar_email.transports.httpx2.Httpx2Transport` backed by ``httpx2.MockTransport`` without external patching libraries:
+Every HTTP API backend config accepts a custom ``http_transport`` class, so you can pass :class:`~litestar_email.transports.httpx.HttpxTransport` backed by ``httpx.MockTransport`` without external patching libraries (:class:`~litestar_email.transports.httpx2.Httpx2Transport` accepts ``httpx2.MockTransport`` the same way):
 
 .. code-block:: python
 
-    import httpx2
+    import httpx
     import pytest
     from litestar_email import EmailMessage, ResendBackend, ResendConfig
     from litestar_email.exceptions import EmailRateLimitError
-    from litestar_email.transports.httpx2 import Httpx2Transport
+    from litestar_email.transports.httpx import HttpxTransport
 
-    def mock_transport(handler) -> type[Httpx2Transport]:
-        class InjectedTransport(Httpx2Transport):
+    def mock_transport(handler) -> type[HttpxTransport]:
+        class InjectedTransport(HttpxTransport):
             __slots__ = ()
 
             def __init__(self) -> None:
-                super().__init__(transport=httpx2.MockTransport(handler))
+                super().__init__(transport=httpx.MockTransport(handler))
 
         return InjectedTransport
 
     async def test_resend_sends_email() -> None:
         config = ResendConfig(
             api_key="re_test_key",
-            http_transport=mock_transport(lambda _req: httpx2.Response(200, json={"id": "msg_123"})),
+            http_transport=mock_transport(lambda _req: httpx.Response(200, json={"id": "msg_123"})),
         )
         backend = ResendBackend(config=config)
         count = await backend.send_messages(
@@ -94,7 +94,7 @@ Every HTTP API backend config accepts a custom ``http_transport`` class, so you 
     async def test_resend_rate_limit() -> None:
         config = ResendConfig(
             api_key="re_test_key",
-            http_transport=mock_transport(lambda _req: httpx2.Response(429, headers={"Retry-After": "60"})),
+            http_transport=mock_transport(lambda _req: httpx.Response(429, headers={"Retry-After": "60"})),
         )
         backend = ResendBackend(config=config)
         with pytest.raises(EmailRateLimitError) as exc_info:

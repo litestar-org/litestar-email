@@ -29,19 +29,20 @@ Install optional extras for the transports, backends, and integrations you need:
 
 ```bash
 # Default HTTP transport for API backends (Resend, SendGrid, Mailgun, SES, Gmail)
-pip install "litestar-email[httpx2]"
+pip install "litestar-email[httpx]"
 
-# Alternative HTTP transport
+# Alternative HTTP transports
+pip install "litestar-email[httpx2]"
 pip install "litestar-email[aiohttp]"
 
 # Async SMTP backend (STARTTLS, SSL, SASL XOAUTH2)
 pip install "litestar-email[smtp]"
 
 # Amazon SES API v2 backend (adds botocore for SigV4 signing)
-pip install "litestar-email[ses,httpx2]"
+pip install "litestar-email[ses,httpx]"
 
 # Gmail REST API v1 with Google ADC / Workspace delegation
-pip install "litestar-email[google,httpx2]"
+pip install "litestar-email[google,httpx]"
 
 # Optional integrations
 pip install "litestar-email[queues]"
@@ -162,13 +163,13 @@ To wire `EmailConfig.provide_service()` into an external DI container, see the e
 | `memory` | - | - | Testing (stores in class-level outbox) |
 | `file` | `FileConfig` | - | Development (unique `.eml` / `.txt` files) |
 | `smtp` | `SMTPConfig` | `smtp` | SMTP servers, Workspace relay, SASL `XOAUTH2` |
-| `gmail` | `GmailConfig` | `httpx2` / `google` | Gmail REST API v1 (send or create drafts) |
-| `resend` | `ResendConfig` | `httpx2` / `aiohttp` | Resend HTTP API |
-| `sendgrid` | `SendGridConfig` | `httpx2` / `aiohttp` | SendGrid v3 HTTP API |
-| `mailgun` | `MailgunConfig` | `httpx2` / `aiohttp` | Mailgun HTTP API (US / EU) |
+| `gmail` | `GmailConfig` | `httpx` / `google` | Gmail REST API v1 (send or create drafts) |
+| `resend` | `ResendConfig` | `httpx` / `httpx2` / `aiohttp` | Resend HTTP API |
+| `sendgrid` | `SendGridConfig` | `httpx` / `httpx2` / `aiohttp` | SendGrid v3 HTTP API |
+| `mailgun` | `MailgunConfig` | `httpx` / `httpx2` / `aiohttp` | Mailgun HTTP API (US / EU) |
 | `ses` | `SESConfig` | `ses` + HTTP extra | Amazon SES API v2 (`Simple` and `Raw` MIME) |
 
-API backends accept `http_transport="httpx2"` (default), `http_transport="aiohttp"`, or a custom `HTTPTransport` subclass (such as `Httpx2Transport(transport=httpx2.MockTransport(...))` in tests).
+API backends accept `http_transport="httpx"` (default), `http_transport="httpx2"`, `http_transport="aiohttp"`, or a custom `HTTPTransport` subclass (such as `HttpxTransport(transport=httpx.MockTransport(...))` in tests).
 
 ## Testing
 

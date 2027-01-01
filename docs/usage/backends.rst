@@ -17,20 +17,20 @@ Available Backends
 +--------------+--------------------+-------------------------+----------------------------------------------+
 | ``smtp``     | ``SMTPConfig``     | ``smtp``                | SMTP servers, Workspace relay, ``XOAUTH2``   |
 +--------------+--------------------+-------------------------+----------------------------------------------+
-| ``gmail``    | ``GmailConfig``    | ``httpx2`` / ``google`` | Gmail REST API v1 (send or create drafts)    |
+| ``gmail``    | ``GmailConfig``    | ``httpx`` / ``google``  | Gmail REST API v1 (send or create drafts)    |
 +--------------+--------------------+-------------------------+----------------------------------------------+
-| ``resend``   | ``ResendConfig``   | ``httpx2`` / ``aiohttp``| Resend HTTP API                              |
+| ``resend``   | ``ResendConfig``   | ``httpx`` / ``aiohttp`` | Resend HTTP API                              |
 +--------------+--------------------+-------------------------+----------------------------------------------+
-| ``sendgrid`` | ``SendGridConfig`` | ``httpx2`` / ``aiohttp``| SendGrid v3 HTTP API                         |
+| ``sendgrid`` | ``SendGridConfig`` | ``httpx`` / ``aiohttp`` | SendGrid v3 HTTP API                         |
 +--------------+--------------------+-------------------------+----------------------------------------------+
-| ``mailgun``  | ``MailgunConfig``  | ``httpx2`` / ``aiohttp``| Mailgun HTTP API (US and EU regions)         |
+| ``mailgun``  | ``MailgunConfig``  | ``httpx`` / ``aiohttp`` | Mailgun HTTP API (US and EU regions)         |
 +--------------+--------------------+-------------------------+----------------------------------------------+
 | ``ses``      | ``SESConfig``      | ``ses`` + HTTP extra    | Amazon SES API v2 (Simple and Raw MIME)      |
 +--------------+--------------------+-------------------------+----------------------------------------------+
 
 .. note::
 
-   HTTP API backends default to ``http_transport="httpx2"`` (install ``litestar-email[httpx2]``). Pass ``http_transport="aiohttp"`` with ``litestar-email[aiohttp]`` or supply a custom :class:`~litestar_email.transports.base.HTTPTransport` subclass.
+   HTTP API backends default to ``http_transport="httpx"`` (install ``litestar-email[httpx]``). Pass ``http_transport="httpx2"`` with ``litestar-email[httpx2]``, ``http_transport="aiohttp"`` with ``litestar-email[aiohttp]``, or supply a custom :class:`~litestar_email.transports.base.HTTPTransport` subclass.
 
 File Backend
 ------------
@@ -159,7 +159,7 @@ Gmail REST API Backend
 
 .. code-block:: bash
 
-    pip install "litestar-email[httpx2,google]"
+    pip install "litestar-email[httpx,google]"
 
 .. code-block:: python
 
@@ -237,7 +237,7 @@ Amazon SES Backend
 
 .. code-block:: bash
 
-    pip install "litestar-email[ses,httpx2]"
+    pip install "litestar-email[ses,httpx]"
 
 .. code-block:: python
 

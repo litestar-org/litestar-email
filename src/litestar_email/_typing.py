@@ -22,6 +22,7 @@ from litestar_email.utils.module_loader import (
     ensure_aiosmtplib,
     ensure_botocore,
     ensure_google_auth,
+    ensure_httpx,
     ensure_httpx2,
     ensure_litestar_queues,
     ensure_litestar_security,
@@ -40,6 +41,7 @@ __all__ = (
     "BOTOCORE_INSTALLED",
     "GOOGLE_AUTH_INSTALLED",
     "HTTPX2_INSTALLED",
+    "HTTPX_INSTALLED",
     "LITESTAR_QUEUES_INSTALLED",
     "LITESTAR_SECURITY_INSTALLED",
     "MissingDependencyError",
@@ -52,6 +54,7 @@ __all__ = (
     "ensure_aiosmtplib",
     "ensure_botocore",
     "ensure_google_auth",
+    "ensure_httpx",
     "ensure_httpx2",
     "ensure_litestar_queues",
     "ensure_litestar_security",
@@ -67,6 +70,7 @@ AIOHTTP_INSTALLED: OptionalDependencyFlag = dependency_flag("aiohttp")
 AIOSMTPLIB_INSTALLED: OptionalDependencyFlag = dependency_flag("aiosmtplib")
 BOTOCORE_INSTALLED: OptionalDependencyFlag = dependency_flag("botocore")
 GOOGLE_AUTH_INSTALLED: OptionalDependencyFlag = dependency_flag("google.auth")
+HTTPX_INSTALLED: OptionalDependencyFlag = dependency_flag("httpx")
 HTTPX2_INSTALLED: OptionalDependencyFlag = dependency_flag("httpx2")
 LITESTAR_QUEUES_INSTALLED: OptionalDependencyFlag = dependency_flag("litestar_queues")
 LITESTAR_SECURITY_INSTALLED: OptionalDependencyFlag = dependency_flag("litestar_security")

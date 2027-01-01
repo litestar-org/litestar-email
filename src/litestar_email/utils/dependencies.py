@@ -20,16 +20,16 @@ def module_available(module_name: str) -> bool:
     tests manipulate ``sys.path``.
 
     Args:
-        module_name: Dotted module path to check (e.g., "httpx2", "aiohttp").
+        module_name: Dotted module path to check (e.g., "httpx", "httpx2", "aiohttp").
 
     Returns:
         True if importlib can find the module, False otherwise.
 
     Example:
-        Check if httpx2 is available::
+        Check if httpx is available::
 
-            if module_available("httpx2"):
-                import httpx2
+            if module_available("httpx"):
+                import httpx
     """
     cached = _dependency_cache.get(module_name)
     if cached is not None:
@@ -58,7 +58,7 @@ def reset_dependency_cache(module_name: str | None = None) -> None:
         Reset cache for testing::
 
             reset_dependency_cache()
-            reset_dependency_cache("httpx2")
+            reset_dependency_cache("httpx")
     """
     if module_name is None:
         _dependency_cache.clear()
@@ -76,10 +76,10 @@ class OptionalDependencyFlag:
     Example:
         Create a lazy dependency flag::
 
-            HAS_HTTPX2 = OptionalDependencyFlag("httpx2")
+            HAS_HTTPX = OptionalDependencyFlag("httpx")
 
-            if HAS_HTTPX2:
-                import httpx2
+            if HAS_HTTPX:
+                import httpx
     """
 
     __slots__ = ("module_name",)
@@ -118,6 +118,6 @@ def dependency_flag(module_name: str) -> OptionalDependencyFlag:
         Create dependency flags::
 
             HAS_AIOHTTP = dependency_flag("aiohttp")
-            HAS_HTTPX2 = dependency_flag("httpx2")
+            HAS_HTTPX = dependency_flag("httpx")
     """
     return OptionalDependencyFlag(module_name)

@@ -1352,12 +1352,16 @@ all = [
     { name = "aiosmtplib" },
     { name = "botocore" },
     { name = "google-auth", extra = ["requests"] },
+    { name = "httpx" },
     { name = "httpx2" },
     { name = "litestar-queues" },
     { name = "litestar-security" },
 ]
 google = [
     { name = "google-auth", extra = ["requests"] },
+]
+httpx = [
+    { name = "httpx" },
 ]
 httpx2 = [
     { name = "httpx2" },
@@ -1381,6 +1385,7 @@ backends = [
     { name = "aiosmtplib" },
     { name = "botocore" },
     { name = "google-auth", extra = ["requests"] },
+    { name = "httpx" },
     { name = "httpx2" },
 ]
 build = [
@@ -1503,6 +1508,8 @@ requires-dist = [
     { name = "botocore", marker = "extra == 'ses'", specifier = ">=1.31.0" },
     { name = "google-auth", extras = ["requests"], marker = "extra == 'all'", specifier = ">=2.22.0" },
     { name = "google-auth", extras = ["requests"], marker = "extra == 'google'", specifier = ">=2.22.0" },
+    { name = "httpx", marker = "extra == 'all'", specifier = ">=0.29" },
+    { name = "httpx", marker = "extra == 'httpx'", specifier = ">=0.29" },
     { name = "httpx2", marker = "extra == 'all'", specifier = ">=2.13.1" },
     { name = "httpx2", marker = "extra == 'httpx2'", specifier = ">=2.13.1" },
     { name = "litestar", specifier = ">=2.25.0" },
@@ -1511,7 +1518,7 @@ requires-dist = [
     { name = "litestar-security", marker = "extra == 'all'", specifier = ">=0.13.0" },
     { name = "litestar-security", marker = "extra == 'security'", specifier = ">=0.13.0" },
 ]
-provides-extras = ["aiohttp", "all", "google", "httpx2", "queues", "security", "ses", "smtp"]
+provides-extras = ["aiohttp", "all", "google", "httpx", "httpx2", "queues", "security", "ses", "smtp"]
 
 [package.metadata.requires-dev]
 backends = [
@@ -1519,6 +1526,7 @@ backends = [
     { name = "aiosmtplib", specifier = ">=3.0.0" },
     { name = "botocore", specifier = ">=1.31.0" },
     { name = "google-auth", extras = ["requests"], specifier = ">=2.22.0" },
+    { name = "httpx", specifier = ">=0.29" },
     { name = "httpx2", specifier = ">=2.13.1" },
 ]
 build = [{ name = "bump-my-version" }]
