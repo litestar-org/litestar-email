@@ -30,32 +30,32 @@ jobs:
         run: uv python install 3.14
 
       - name: Install dependencies
-        run: uv sync --all-extras --dev --python 3.14
+        run: uv sync --no-dev --all-extras --group lint --group tests --python 3.14
 
       - name: Execute prek
         id: prek
-        run: uv run prek run --show-diff-on-failure --color=always --all-files
+        run: uv run --no-sync prek run --show-diff-on-failure --color=always --all-files
 
       - name: Run mypy
         id: mypy
         if: always() && steps.prek.conclusion != 'skipped' && steps.prek.conclusion != 'cancelled'
-        run: uv run mypy
+        run: uv run --no-sync mypy
 
       - name: Run zuban
         id: zuban
         if: always() && steps.mypy.conclusion != 'skipped' && steps.mypy.conclusion != 'cancelled'
-        run: uv run zuban check
+        run: uv run --no-sync zuban check
 
       - name: Run slotscheck
         id: slotscheck
         if: always() && steps.zuban.conclusion != 'skipped' && steps.zuban.conclusion != 'cancelled'
-        run: uv run slotscheck src/litestar_email/
+        run: uv run --no-sync slotscheck src/litestar_email/
 
       - name: Audit GitHub Actions workflows
         if: always() && steps.slotscheck.conclusion != 'skipped' && steps.slotscheck.conclusion != 'cancelled'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: uv run zizmor --strict-collection .github/workflows
+        run: uv run --no-sync zizmor --strict-collection .github/workflows
 
   test_python:
     name: "test (python ${{ matrix.python-version }})"
@@ -110,12 +110,16 @@ jobs:
         run: uv python install 3.14
 
       - name: Install dependencies
-        run: uv sync --group docs --all-extras --python 3.14
+        run: uv sync --no-dev --all-extras --group docs --python 3.14
 
       - name: Build docs
+        env:
+          UV_NO_SYNC: "1"
         run: make docs
 
       - name: Check docs links
+        env:
+          UV_NO_SYNC: "1"
         run: make docs-linkcheck
 
   build:

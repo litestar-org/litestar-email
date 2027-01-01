@@ -335,9 +335,7 @@ wheels = [
 
 [package.optional-dependencies]
 sphinx = [
-    { name = "sphinx", version = "9.0.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "sphinx", version = "9.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
-    { name = "sphinx", version = "9.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13'" },
+    { name = "sphinx" },
 ]
 
 [[package]]
@@ -896,30 +894,8 @@ wheels = [
 
 [[package]]
 name = "docutils"
-version = "0.22.4"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.12.*' and sys_platform != 'emscripten'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12'",
-    "python_full_version < '3.11.5'",
-]
-sdist = { url = "https://files.pythonhosted.org/packages/ae/b6/03bb70946330e88ffec97aefd3ea75ba575cb2e762061e0e62a213befee8/docutils-0.22.4.tar.gz", hash = "sha256:4db53b1fde9abecbb74d91230d32ab626d94f6badfc575d6db9194a49df29968", size = 2291750, upload-time = "2025-12-18T19:00:26.443Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/02/10/5da547df7a391dcde17f59520a231527b8571e6f46fc8efb02ccb370ab12/docutils-0.22.4-py3-none-any.whl", hash = "sha256:d0013f540772d1420576855455d050a2180186c91c15779301ac2ccb3eeb68de", size = 633196, upload-time = "2025-12-18T19:00:18.077Z" },
-]
-
-[[package]]
-name = "docutils"
 version = "0.23.2"
 source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version >= '3.15' and platform_python_implementation != 'PyPy'",
-    "python_full_version >= '3.15' and platform_python_implementation == 'PyPy'",
-    "python_full_version == '3.14.*'",
-    "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.13.*' and sys_platform != 'emscripten'",
-]
 sdist = { url = "https://files.pythonhosted.org/packages/7b/23/ea3a45c92502f5ce03735e02bbd9ce2f140817a0768f728cfa7307f7acc5/docutils-0.23.2.tar.gz", hash = "sha256:fec9e0c783ddf63dd47727924e28382f5ba2ceae089eb68f150781cd8c4a8bee", size = 2305517, upload-time = "2026-12-17T21:28:22.487Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/47/c2/147f3302953496a8cd6e4ae53f51b8d1633e684f3bf2f298507a7e9cf5eb/docutils-0.23.2-py3-none-any.whl", hash = "sha256:6a1fd7a2f948c0f79c004e7667a1e33a7bd201c3eacdcdede797bf5d5ac23d57", size = 635073, upload-time = "2026-12-17T21:28:13.77Z" },
@@ -1377,61 +1353,69 @@ smtp = [
 ]
 
 [package.dev-dependencies]
+backends = [
+    { name = "aiohttp" },
+    { name = "aiosmtplib" },
+    { name = "botocore" },
+    { name = "google-auth", extra = ["requests"] },
+    { name = "httpx2" },
+]
 build = [
     { name = "bump-my-version" },
 ]
 dev = [
-    { name = "aiohttp" },
-    { name = "aioresponses" },
-    { name = "aiosmtplib" },
-    { name = "anyio" },
-    { name = "auto-pytabs", extra = ["sphinx"] },
-    { name = "botocore" },
-    { name = "bump-my-version" },
-    { name = "codespell" },
-    { name = "coverage" },
-    { name = "google-auth", extra = ["requests"] },
-    { name = "httpx" },
-    { name = "httpx2" },
-    { name = "litestar" },
-    { name = "litestar-queues" },
-    { name = "litestar-security" },
-    { name = "mypy" },
-    { name = "prek" },
-    { name = "pytest" },
-    { name = "pytest-cov" },
-    { name = "pytest-mock" },
-    { name = "pytest-sugar" },
-    { name = "pytest-timeout" },
-    { name = "pytest-xdist" },
-    { name = "ruff" },
-    { name = "shibuya" },
-    { name = "slotscheck" },
-    { name = "sphinx", version = "9.0.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "sphinx", version = "9.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
-    { name = "sphinx", version = "9.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13'" },
-    { name = "sphinx-autobuild" },
-    { name = "sphinx-copybutton" },
-    { name = "sphinx-design" },
-    { name = "sphinx-paramlinks" },
-    { name = "sphinx-togglebutton" },
-    { name = "sphinxcontrib-mermaid" },
-    { name = "svcs" },
-    { name = "zizmor" },
-    { name = "zuban" },
+    { name = "aiohttp", marker = "python_full_version >= '3.14'" },
+    { name = "aioresponses", marker = "python_full_version >= '3.14'" },
+    { name = "aiosmtplib", marker = "python_full_version >= '3.14'" },
+    { name = "anyio", marker = "python_full_version >= '3.14'" },
+    { name = "auto-pytabs", extra = ["sphinx"], marker = "python_full_version >= '3.14'" },
+    { name = "botocore", marker = "python_full_version >= '3.14'" },
+    { name = "bump-my-version", marker = "python_full_version >= '3.14'" },
+    { name = "codespell", marker = "python_full_version >= '3.14'" },
+    { name = "coverage", marker = "python_full_version >= '3.14'" },
+    { name = "google-auth", extra = ["requests"], marker = "python_full_version >= '3.14'" },
+    { name = "httpx", marker = "python_full_version >= '3.14'" },
+    { name = "httpx2", marker = "python_full_version >= '3.14'" },
+    { name = "litestar", marker = "python_full_version >= '3.14'" },
+    { name = "litestar-queues", marker = "python_full_version >= '3.14'" },
+    { name = "litestar-security", marker = "python_full_version >= '3.14'" },
+    { name = "mypy", marker = "python_full_version >= '3.14'" },
+    { name = "prek", marker = "python_full_version >= '3.14'" },
+    { name = "pytest", marker = "python_full_version >= '3.14'" },
+    { name = "pytest-cov", marker = "python_full_version >= '3.14'" },
+    { name = "pytest-mock", marker = "python_full_version >= '3.14'" },
+    { name = "pytest-sugar", marker = "python_full_version >= '3.14'" },
+    { name = "pytest-timeout", marker = "python_full_version >= '3.14'" },
+    { name = "pytest-xdist", marker = "python_full_version >= '3.14'" },
+    { name = "ruff", marker = "python_full_version >= '3.14'" },
+    { name = "shibuya", marker = "python_full_version >= '3.14'" },
+    { name = "slotscheck", marker = "python_full_version >= '3.14'" },
+    { name = "sphinx", marker = "python_full_version >= '3.14'" },
+    { name = "sphinx-autobuild", marker = "python_full_version >= '3.14'" },
+    { name = "sphinx-copybutton", marker = "python_full_version >= '3.14'" },
+    { name = "sphinx-design", marker = "python_full_version >= '3.14'" },
+    { name = "sphinx-paramlinks", marker = "python_full_version >= '3.14'" },
+    { name = "sphinx-togglebutton", marker = "python_full_version >= '3.14'" },
+    { name = "sphinxcontrib-mermaid", marker = "python_full_version >= '3.14'" },
+    { name = "svcs", marker = "python_full_version >= '3.14'" },
+    { name = "zizmor", marker = "python_full_version >= '3.14'" },
+    { name = "zuban", marker = "python_full_version >= '3.14'" },
 ]
 docs = [
-    { name = "auto-pytabs", extra = ["sphinx"] },
-    { name = "shibuya" },
-    { name = "sphinx", version = "9.0.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "sphinx", version = "9.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
-    { name = "sphinx", version = "9.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13'" },
-    { name = "sphinx-autobuild" },
-    { name = "sphinx-copybutton" },
-    { name = "sphinx-design" },
-    { name = "sphinx-paramlinks" },
-    { name = "sphinx-togglebutton" },
-    { name = "sphinxcontrib-mermaid" },
+    { name = "auto-pytabs", extra = ["sphinx"], marker = "python_full_version >= '3.14'" },
+    { name = "shibuya", marker = "python_full_version >= '3.14'" },
+    { name = "sphinx", marker = "python_full_version >= '3.14'" },
+    { name = "sphinx-autobuild", marker = "python_full_version >= '3.14'" },
+    { name = "sphinx-copybutton", marker = "python_full_version >= '3.14'" },
+    { name = "sphinx-design", marker = "python_full_version >= '3.14'" },
+    { name = "sphinx-paramlinks", marker = "python_full_version >= '3.14'" },
+    { name = "sphinx-togglebutton", marker = "python_full_version >= '3.14'" },
+    { name = "sphinxcontrib-mermaid", marker = "python_full_version >= '3.14'" },
+]
+extensions = [
+    { name = "litestar-queues" },
+    { name = "litestar-security" },
+    { name = "svcs" },
 ]
 lint = [
     { name = "codespell" },
@@ -1441,6 +1425,19 @@ lint = [
     { name = "slotscheck" },
     { name = "zizmor" },
     { name = "zuban" },
+]
+test = [
+    { name = "aioresponses" },
+    { name = "anyio" },
+    { name = "coverage" },
+    { name = "httpx" },
+    { name = "litestar" },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "pytest-mock" },
+    { name = "pytest-sugar" },
+    { name = "pytest-timeout" },
+    { name = "pytest-xdist" },
 ]
 tests = [
     { name = "aiohttp" },
@@ -1464,6 +1461,10 @@ tests = [
     { name = "svcs" },
 ]
 
+[package.group-requires-python]
+dev = ">=3.14,>=3.14"
+docs = ">=3.14"
+
 [package.metadata]
 requires-dist = [
     { name = "aiohttp", marker = "extra == 'aiohttp'", specifier = ">=3.9.0" },
@@ -1485,55 +1486,67 @@ requires-dist = [
 provides-extras = ["aiohttp", "all", "google", "httpx2", "queues", "security", "ses", "smtp"]
 
 [package.metadata.requires-dev]
+backends = [
+    { name = "aiohttp", specifier = ">=3.9.0" },
+    { name = "aiosmtplib", specifier = ">=3.0.0" },
+    { name = "botocore", specifier = ">=1.31.0" },
+    { name = "google-auth", extras = ["requests"], specifier = ">=2.22.0" },
+    { name = "httpx2", specifier = ">=2.13.1" },
+]
 build = [{ name = "bump-my-version" }]
 dev = [
-    { name = "aiohttp", specifier = ">=3.9.0" },
-    { name = "aioresponses", specifier = ">=0.7.6" },
-    { name = "aiosmtplib", specifier = ">=3.0.0" },
-    { name = "anyio" },
-    { name = "auto-pytabs", extras = ["sphinx"], specifier = ">=0.5.0" },
-    { name = "botocore", specifier = ">=1.31.0" },
-    { name = "bump-my-version" },
-    { name = "codespell" },
-    { name = "coverage", extras = ["toml"] },
-    { name = "google-auth", extras = ["requests"], specifier = ">=2.22.0" },
-    { name = "httpx", specifier = ">=0.29" },
-    { name = "httpx2", specifier = ">=2.13.1" },
-    { name = "litestar" },
-    { name = "litestar-queues", specifier = ">=0.21.0" },
-    { name = "litestar-security", specifier = ">=0.13.0" },
-    { name = "mypy" },
-    { name = "prek" },
-    { name = "pytest" },
-    { name = "pytest-cov" },
-    { name = "pytest-mock" },
-    { name = "pytest-sugar" },
-    { name = "pytest-timeout" },
-    { name = "pytest-xdist" },
-    { name = "ruff" },
-    { name = "shibuya" },
-    { name = "slotscheck" },
-    { name = "sphinx", specifier = ">=8.0.0" },
-    { name = "sphinx-autobuild", specifier = ">=2021.3.14" },
-    { name = "sphinx-copybutton", specifier = ">=0.5.2" },
-    { name = "sphinx-design", specifier = ">=0.5.0" },
-    { name = "sphinx-paramlinks", specifier = ">=0.6.0" },
-    { name = "sphinx-togglebutton", specifier = ">=0.3.2" },
-    { name = "sphinxcontrib-mermaid", specifier = ">=0.9.2" },
-    { name = "svcs", specifier = ">=24.1.0" },
-    { name = "zizmor", specifier = ">=1.23.1" },
-    { name = "zuban", specifier = ">=0.11.0" },
+    { name = "aiohttp", marker = "python_full_version >= '3.14'", specifier = ">=3.9.0" },
+    { name = "aioresponses", marker = "python_full_version >= '3.14'", specifier = ">=0.7.6" },
+    { name = "aiosmtplib", marker = "python_full_version >= '3.14'", specifier = ">=3.0.0" },
+    { name = "anyio", marker = "python_full_version >= '3.14'" },
+    { name = "auto-pytabs", extras = ["sphinx"], marker = "python_full_version >= '3.14'", specifier = ">=0.5.0" },
+    { name = "botocore", marker = "python_full_version >= '3.14'", specifier = ">=1.31.0" },
+    { name = "bump-my-version", marker = "python_full_version >= '3.14'" },
+    { name = "codespell", marker = "python_full_version >= '3.14'" },
+    { name = "coverage", extras = ["toml"], marker = "python_full_version >= '3.14'" },
+    { name = "google-auth", extras = ["requests"], marker = "python_full_version >= '3.14'", specifier = ">=2.22.0" },
+    { name = "httpx", marker = "python_full_version >= '3.14'", specifier = ">=0.29" },
+    { name = "httpx2", marker = "python_full_version >= '3.14'", specifier = ">=2.13.1" },
+    { name = "litestar", marker = "python_full_version >= '3.14'" },
+    { name = "litestar-queues", marker = "python_full_version >= '3.14'", specifier = ">=0.21.0" },
+    { name = "litestar-security", marker = "python_full_version >= '3.14'", specifier = ">=0.13.0" },
+    { name = "mypy", marker = "python_full_version >= '3.14'" },
+    { name = "prek", marker = "python_full_version >= '3.14'" },
+    { name = "pytest", marker = "python_full_version >= '3.14'" },
+    { name = "pytest-cov", marker = "python_full_version >= '3.14'" },
+    { name = "pytest-mock", marker = "python_full_version >= '3.14'" },
+    { name = "pytest-sugar", marker = "python_full_version >= '3.14'" },
+    { name = "pytest-timeout", marker = "python_full_version >= '3.14'" },
+    { name = "pytest-xdist", marker = "python_full_version >= '3.14'" },
+    { name = "ruff", marker = "python_full_version >= '3.14'" },
+    { name = "shibuya", marker = "python_full_version >= '3.14'" },
+    { name = "slotscheck", marker = "python_full_version >= '3.14'" },
+    { name = "sphinx", marker = "python_full_version >= '3.14'", specifier = ">=8.0.0" },
+    { name = "sphinx-autobuild", marker = "python_full_version >= '3.14'", specifier = ">=2021.3.14" },
+    { name = "sphinx-copybutton", marker = "python_full_version >= '3.14'", specifier = ">=0.5.2" },
+    { name = "sphinx-design", marker = "python_full_version >= '3.14'", specifier = ">=0.5.0" },
+    { name = "sphinx-paramlinks", marker = "python_full_version >= '3.14'", specifier = ">=0.6.0" },
+    { name = "sphinx-togglebutton", marker = "python_full_version >= '3.14'", specifier = ">=0.3.2" },
+    { name = "sphinxcontrib-mermaid", marker = "python_full_version >= '3.14'", specifier = ">=0.9.2" },
+    { name = "svcs", marker = "python_full_version >= '3.14'", specifier = ">=24.1.0" },
+    { name = "zizmor", marker = "python_full_version >= '3.14'", specifier = ">=1.23.1" },
+    { name = "zuban", marker = "python_full_version >= '3.14'", specifier = ">=0.11.0" },
 ]
 docs = [
-    { name = "auto-pytabs", extras = ["sphinx"], specifier = ">=0.5.0" },
-    { name = "shibuya" },
-    { name = "sphinx", specifier = ">=8.0.0" },
-    { name = "sphinx-autobuild", specifier = ">=2021.3.14" },
-    { name = "sphinx-copybutton", specifier = ">=0.5.2" },
-    { name = "sphinx-design", specifier = ">=0.5.0" },
-    { name = "sphinx-paramlinks", specifier = ">=0.6.0" },
-    { name = "sphinx-togglebutton", specifier = ">=0.3.2" },
-    { name = "sphinxcontrib-mermaid", specifier = ">=0.9.2" },
+    { name = "auto-pytabs", extras = ["sphinx"], marker = "python_full_version >= '3.14'", specifier = ">=0.5.0" },
+    { name = "shibuya", marker = "python_full_version >= '3.14'" },
+    { name = "sphinx", marker = "python_full_version >= '3.14'", specifier = ">=8.0.0" },
+    { name = "sphinx-autobuild", marker = "python_full_version >= '3.14'", specifier = ">=2021.3.14" },
+    { name = "sphinx-copybutton", marker = "python_full_version >= '3.14'", specifier = ">=0.5.2" },
+    { name = "sphinx-design", marker = "python_full_version >= '3.14'", specifier = ">=0.5.0" },
+    { name = "sphinx-paramlinks", marker = "python_full_version >= '3.14'", specifier = ">=0.6.0" },
+    { name = "sphinx-togglebutton", marker = "python_full_version >= '3.14'", specifier = ">=0.3.2" },
+    { name = "sphinxcontrib-mermaid", marker = "python_full_version >= '3.14'", specifier = ">=0.9.2" },
+]
+extensions = [
+    { name = "litestar-queues", specifier = ">=0.21.0" },
+    { name = "litestar-security", specifier = ">=0.13.0" },
+    { name = "svcs", specifier = ">=24.1.0" },
 ]
 lint = [
     { name = "codespell" },
@@ -1543,6 +1556,19 @@ lint = [
     { name = "slotscheck" },
     { name = "zizmor", specifier = ">=1.23.1" },
     { name = "zuban", specifier = ">=0.11.0" },
+]
+test = [
+    { name = "aioresponses", specifier = ">=0.7.6" },
+    { name = "anyio" },
+    { name = "coverage", extras = ["toml"] },
+    { name = "httpx", specifier = ">=0.29" },
+    { name = "litestar" },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "pytest-mock" },
+    { name = "pytest-sugar" },
+    { name = "pytest-timeout" },
+    { name = "pytest-xdist" },
 ]
 tests = [
     { name = "aiohttp", specifier = ">=3.9.0" },
@@ -2773,9 +2799,7 @@ version = "2026.7.12"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pygments-styles" },
-    { name = "sphinx", version = "9.0.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "sphinx", version = "9.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
-    { name = "sphinx", version = "9.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13'" },
+    { name = "sphinx" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/ba/d2/8017988e02791162b286576116fedd200ed33e8d8af3579ab3587df3d3d0/shibuya-2026.7.12.tar.gz", hash = "sha256:9496606f5b95595511ad86b773d74b4b8d694a4dcc2f848e6ec34e2ad71d9060", size = 86545, upload-time = "2026-07-11T15:41:16.342Z" }
 wheels = [
@@ -2811,84 +2835,13 @@ wheels = [
 
 [[package]]
 name = "sphinx"
-version = "9.0.4"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version >= '3.11.5' and python_full_version < '3.12'",
-    "python_full_version < '3.11.5'",
-]
-dependencies = [
-    { name = "alabaster" },
-    { name = "babel" },
-    { name = "colorama", marker = "sys_platform == 'win32'" },
-    { name = "docutils", version = "0.22.4", source = { registry = "https://pypi.org/simple" } },
-    { name = "imagesize" },
-    { name = "jinja2" },
-    { name = "packaging" },
-    { name = "pygments" },
-    { name = "requests" },
-    { name = "roman-numerals" },
-    { name = "snowballstemmer" },
-    { name = "sphinxcontrib-applehelp" },
-    { name = "sphinxcontrib-devhelp" },
-    { name = "sphinxcontrib-htmlhelp" },
-    { name = "sphinxcontrib-jsmath" },
-    { name = "sphinxcontrib-qthelp" },
-    { name = "sphinxcontrib-serializinghtml" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/42/50/a8c6ccc36d5eacdfd7913ddccd15a9cee03ecafc5ee2bc40e1f168d85022/sphinx-9.0.4.tar.gz", hash = "sha256:594ef59d042972abbc581d8baa577404abe4e6c3b04ef61bd7fc2acbd51f3fa3", size = 8710502, upload-time = "2025-12-04T07:45:27.343Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/c6/3f/4bbd76424c393caead2e1eb89777f575dee5c8653e2d4b6afd7a564f5974/sphinx-9.0.4-py3-none-any.whl", hash = "sha256:5bebc595a5e943ea248b99c13814c1c5e10b3ece718976824ffa7959ff95fffb", size = 3917713, upload-time = "2025-12-04T07:45:24.944Z" },
-]
-
-[[package]]
-name = "sphinx"
-version = "9.1.1"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.12.*' and sys_platform != 'emscripten'",
-]
-dependencies = [
-    { name = "alabaster" },
-    { name = "babel" },
-    { name = "colorama", marker = "sys_platform == 'win32'" },
-    { name = "docutils", version = "0.22.4", source = { registry = "https://pypi.org/simple" } },
-    { name = "imagesize" },
-    { name = "jinja2" },
-    { name = "packaging" },
-    { name = "pygments" },
-    { name = "requests" },
-    { name = "roman-numerals" },
-    { name = "snowballstemmer" },
-    { name = "sphinxcontrib-applehelp" },
-    { name = "sphinxcontrib-devhelp" },
-    { name = "sphinxcontrib-htmlhelp" },
-    { name = "sphinxcontrib-jsmath" },
-    { name = "sphinxcontrib-qthelp" },
-    { name = "sphinxcontrib-serializinghtml" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/fc/73/567727fc8c8d85bc3adc88a246e12937cfda8d565cf1d80e85bceaa61fe5/sphinx-9.1.1.tar.gz", hash = "sha256:48b627f02908f22c601b3ba9c7b17265b4f315dd05c8bc64cd4da41183f44fbc", size = 8725638, upload-time = "2026-10-20T00:41:13.96Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/47/18/3c66ea76da7de47e716b181c35bdbfafbd5e9af0bb247b14578e9de348e9/sphinx-9.1.1-py3-none-any.whl", hash = "sha256:f8b60013ce25017be41a509e5c2d265bc1918410061315c36b809c7f335646c0", size = 3923559, upload-time = "2026-10-20T00:41:11.288Z" },
-]
-
-[[package]]
-name = "sphinx"
 version = "9.2.0"
 source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version >= '3.15' and platform_python_implementation != 'PyPy'",
-    "python_full_version >= '3.15' and platform_python_implementation == 'PyPy'",
-    "python_full_version == '3.14.*'",
-    "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.13.*' and sys_platform != 'emscripten'",
-]
 dependencies = [
     { name = "alabaster" },
     { name = "babel" },
     { name = "colorama", marker = "sys_platform == 'win32'" },
-    { name = "docutils", version = "0.23.2", source = { registry = "https://pypi.org/simple" } },
+    { name = "docutils" },
     { name = "imagesize" },
     { name = "jinja2" },
     { name = "packaging" },
@@ -2914,9 +2867,7 @@ version = "2025.8.25"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "colorama" },
-    { name = "sphinx", version = "9.0.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "sphinx", version = "9.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
-    { name = "sphinx", version = "9.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13'" },
+    { name = "sphinx" },
     { name = "starlette" },
     { name = "uvicorn" },
     { name = "watchfiles" },
@@ -2932,9 +2883,7 @@ name = "sphinx-copybutton"
 version = "0.5.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "sphinx", version = "9.0.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "sphinx", version = "9.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
-    { name = "sphinx", version = "9.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13'" },
+    { name = "sphinx" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/fc/2b/a964715e7f5295f77509e59309959f4125122d648f86b4fe7d70ca1d882c/sphinx-copybutton-0.5.2.tar.gz", hash = "sha256:4cf17c82fb9646d1bc9ca92ac280813a3b605d8c421225fd9913154103ee1fbd", size = 23039, upload-time = "2023-04-14T08:10:22.998Z" }
 wheels = [
@@ -2946,9 +2895,7 @@ name = "sphinx-design"
 version = "0.8.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "sphinx", version = "9.0.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "sphinx", version = "9.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
-    { name = "sphinx", version = "9.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13'" },
+    { name = "sphinx" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/b0/c3/5d0f3aff52337edea9fe1d3f35ecba8a235b0490afb185544299a03a97d0/sphinx_design-0.8.0.tar.gz", hash = "sha256:57fa4d96378525122947ab6109c6e490190e3119dc10f3e3adf6b71444bf3bb4", size = 2254778, upload-time = "2026-11-10T17:16:39.673Z" }
 wheels = [
@@ -2960,11 +2907,8 @@ name = "sphinx-paramlinks"
 version = "0.6.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "docutils", version = "0.22.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13'" },
-    { name = "docutils", version = "0.23.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13'" },
-    { name = "sphinx", version = "9.0.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "sphinx", version = "9.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
-    { name = "sphinx", version = "9.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13'" },
+    { name = "docutils" },
+    { name = "sphinx" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/f2/05/69db9ed19b9e9be4ac1c2a7ef855e2f89b5bc077c3d90a9ae90a82e6c627/sphinx_paramlinks-0.6.1.tar.gz", hash = "sha256:6e61f83da05b0a7f2848b6102ed7378e1781cca9506338271150559d81914810", size = 12806, upload-time = "2026-12-14T23:00:08.222Z" }
 wheels = [
@@ -2976,12 +2920,9 @@ name = "sphinx-togglebutton"
 version = "0.4.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "docutils", version = "0.22.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13'" },
-    { name = "docutils", version = "0.23.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13'" },
+    { name = "docutils" },
     { name = "setuptools" },
-    { name = "sphinx", version = "9.0.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "sphinx", version = "9.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
-    { name = "sphinx", version = "9.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13'" },
+    { name = "sphinx" },
     { name = "wheel" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/cc/be/169a0b0a8ad9588e8697c85e1d489aaaca7416073c2fc0267c360af5aae9/sphinx_togglebutton-0.4.5.tar.gz", hash = "sha256:c870dfbd3bc6e119b50ff9a37a64f8991902269e856728931c7d89877e8d4b3d", size = 18101, upload-time = "2026-03-27T13:50:41.984Z" }
@@ -3032,9 +2973,7 @@ source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jinja2" },
     { name = "pyyaml" },
-    { name = "sphinx", version = "9.0.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "sphinx", version = "9.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
-    { name = "sphinx", version = "9.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13'" },
+    { name = "sphinx" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/8c/87/06537dff20aa57df2d0f2afa87edff4afa85dec6f57f03f7acc24f83ff88/sphinxcontrib_mermaid-2.1.1.tar.gz", hash = "sha256:f8d7f1b2f0ad69b7ebdd5cbf532fb4ee107893b5373bc2d0e9634089c0b2cfee", size = 22353, upload-time = "2026-09-01T16:10:23.671Z" }
 wheels = [
@@ -3065,7 +3004,6 @@ version = "1.11.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
-    { name = "typing-extensions", marker = "python_full_version < '3.13'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/91/87/250059077b15ef8892c054aa12a5cf4c7dc9e546c5d91bc07ccfb04c6e56/starlette-1.11.2.tar.gz", hash = "sha256:1b1fea89bb142be4c71d5f5570ad4f113a418c5909c5bb351a69a041a4cd89dc", size = 2752172, upload-time = "2026-12-19T14:19:32.972Z" }
 wheels = [
