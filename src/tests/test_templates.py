@@ -78,6 +78,38 @@ def test_template_renderer_missing_file_raises(tmp_path: Path) -> None:
         renderer.render("does-not-exist")
 
 
+@pytest.mark.parametrize("name", ["../secret", "../secret.html", "nested/../../secret", "outside"])
+def test_template_renderer_rejects_paths_outside_template_dir(tmp_path: Path, name: str) -> None:
+    """Test parent traversal, including through an alias, cannot read files outside the template directory."""
+    (tmp_path / "secret.html").write_text("secret", encoding="utf-8")
+    template_dir = tmp_path / "templates"
+    template_dir.mkdir()
+    renderer = TemplateRenderer(template_dir, aliases={"outside": "../secret"})
+
+    with pytest.raises(ValueError, match="inside the template directory"):
+        renderer.render(name)
+    with pytest.raises(ValueError, match="inside the template directory"):
+        renderer.preload(name)
+
+
+def test_template_renderer_rejects_absolute_paths(tmp_path: Path) -> None:
+    """Test an absolute path cannot bypass the template directory."""
+    secret = tmp_path / "secret.html"
+    secret.write_text("secret", encoding="utf-8")
+    template_dir = tmp_path / "templates"
+    template_dir.mkdir()
+
+    with pytest.raises(ValueError, match="inside the template directory"):
+        TemplateRenderer(template_dir).render(str(secret))
+
+
+def test_template_renderer_loads_nested_templates(tmp_path: Path) -> None:
+    """Test templates in subdirectories still load by relative path."""
+    (tmp_path / "account").mkdir()
+    (tmp_path / "account" / "verify.html").write_text("<p>Verify</p>", encoding="utf-8")
+    assert TemplateRenderer(tmp_path).render("account/verify") == "<p>Verify</p>"
+
+
 def test_template_renderer_render_message_auto_text(tmp_path: Path) -> None:
     """Test render_message builds EmailMultiAlternatives with automatic plain-text fallback."""
     (tmp_path / "welcome.html").write_text("<h1>Welcome {{NAME}}</h1><p>Glad you joined.</p>", encoding="utf-8")

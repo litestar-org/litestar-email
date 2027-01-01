@@ -80,11 +80,11 @@ def test_api_backends_require_configured_transport(
 ) -> None:
     """Test API backends fail fast when configured httpx, httpx2, or aiohttp extra is absent."""
     monkeypatch.setattr(dependencies, "_dependency_cache", {"httpx": False, "httpx2": True, "aiohttp": True})
-    with pytest.raises(MissingDependencyError, match="httpx"):
+    with pytest.raises(MissingDependencyError, match=r"litestar-email\[httpx\]"):
         backend_cls()
 
     monkeypatch.setattr(dependencies, "_dependency_cache", {"httpx": True, "httpx2": False, "aiohttp": True})
-    with pytest.raises(MissingDependencyError, match="httpx2"):
+    with pytest.raises(MissingDependencyError, match=r"litestar-email\[httpx2\]"):
         backend_cls(config=config_cls(http_transport="httpx2"))
 
     monkeypatch.setattr(dependencies, "_dependency_cache", {"httpx": True, "httpx2": True, "aiohttp": False})
@@ -484,6 +484,45 @@ async def test_mailgun_backend_errors_and_fail_silently() -> None:
     assert await MailgunBackend(config=silent_cfg, fail_silently=True).send_messages([msg]) == 0
 
 
+@pytest.mark.parametrize("status", [301, 302, 304, 307])
+@pytest.mark.parametrize(
+    ("backend_cls", "config_cls"),
+    [(ResendBackend, ResendConfig), (SendGridBackend, SendGridConfig), (MailgunBackend, MailgunConfig)],
+)
+async def test_api_backends_treat_redirects_as_failures(
+    backend_cls: type[Any], config_cls: type[Any], status: int
+) -> None:
+    """Test a 3xx response is never counted as a sent message."""
+    msg = EmailMessage(subject="Test", body="Body", to=["test@example.com"])
+    transport = _mock_transport(
+        lambda _req: httpx.Response(status, headers={"Location": "https://mail.example.com/emails"})
+    )
+    config = config_cls(api_key="key", api_url="http://mail.example.com", http_transport=transport)
+
+    with pytest.raises(EmailDeliveryError, match=f"API error: {status}"):
+        await backend_cls(config=config).send_messages([msg])
+    assert await backend_cls(config=config, fail_silently=True).send_messages([msg]) == 0
+
+
+@pytest.mark.parametrize("mimetype", ["text/plain\r\nX-Injected: 1", "text/plain\nX-Injected: 1", "text/plain\x00"])
+async def test_mailgun_backend_rejects_control_characters_in_attachment_mimetype(mimetype: str) -> None:
+    """Test an attachment MIME type cannot add headers to the multipart request."""
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json={"id": "msg_123"})
+
+    config = MailgunConfig(api_key="key-xxx", domain="mg.example.com", http_transport=_mock_transport(handler))
+    msg = EmailMessage(
+        subject="Test", body="Body", to=["test@example.com"], attachments=[("report.txt", b"data", mimetype)]
+    )
+    with pytest.raises(EmailDeliveryError) as exc_info:
+        await MailgunBackend(config=config).send_messages([msg])
+    assert "Invalid control character" in str(exc_info.value.__cause__)
+    assert requests == []
+
+
 @pytest.mark.parametrize(
     ("backend_cls", "config_cls", "extra_kwargs", "api_url", "expected_url"),
     [
@@ -518,6 +557,13 @@ async def test_mailgun_backend_errors_and_fail_silently() -> None:
             MailgunConfig,
             {"api_key": "key-xxx", "domain": "mg.example.com", "region": "eu"},
             None,
+            "https://api.eu.mailgun.net/v3/mg.example.com/messages",
+        ),
+        (
+            MailgunBackend,
+            MailgunConfig,
+            {"api_key": "key-xxx", "domain": "mg.example.com", "region": "eu"},
+            "",
             "https://api.eu.mailgun.net/v3/mg.example.com/messages",
         ),
         (

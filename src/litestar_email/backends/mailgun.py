@@ -95,7 +95,8 @@ class MailgunBackend(_HTTPAPIBackend):
         files: list[tuple[str, tuple[str, bytes, str]]] | None = None
         if message.attachments:
             files = [
-                ("attachment", (filename, content, mimetype)) for filename, content, mimetype in message.attachments
+                ("attachment", (filename, content, self._validate_mimetype(mimetype)))
+                for filename, content, mimetype in message.attachments
             ]
 
         if self._config.api_url:
@@ -104,3 +105,11 @@ class MailgunBackend(_HTTPAPIBackend):
             base_url = MAILGUN_EU_URL if self._config.region == "eu" else MAILGUN_US_URL
         response = await transport.post(f"{base_url}/v3/{self._config.domain}/messages", data=data, files=files)
         await self._raise_for_status(response)
+
+    @staticmethod
+    def _validate_mimetype(mimetype: str) -> str:
+        """Return ``mimetype`` unchanged, rejecting characters that are invalid in a multipart header."""
+        if not mimetype.isprintable():
+            msg = f"Invalid control character in attachment MIME type: {mimetype!r}"
+            raise ValueError(msg)
+        return mimetype

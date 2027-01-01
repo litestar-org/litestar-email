@@ -135,6 +135,8 @@ class AiohttpTransport:
     ) -> AiohttpResponse:
         """Send an HTTP POST request and release the response connection.
 
+        Redirects are returned as-is, matching the ``httpx`` transports.
+
         Args:
             url: Absolute URL, or relative path when ``base_url`` is configured.
             json: Dictionary serialized as JSON body.
@@ -160,7 +162,7 @@ class AiohttpTransport:
         if self._base_url and not url.startswith(("http://", "https://")):
             full_url = f"{self._base_url}/{url.lstrip('/')}"
 
-        request_kwargs: dict[str, Any] = {}
+        request_kwargs: dict[str, Any] = {"allow_redirects": False}
         merged_headers: dict[str, str] = {}
         if self._auth_header is not None:
             merged_headers["Authorization"] = self._auth_header

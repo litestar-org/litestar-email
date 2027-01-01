@@ -147,7 +147,8 @@ class TemplateRenderer:
         Raises:
             FileNotFoundError: If the resolved template file does not exist.
             KeyError: If ``strict=True`` and a placeholder is missing.
-            ValueError: If a key listed in ``url_keys`` fails URL validation.
+            ValueError: If the template name points outside ``template_dir`` or
+                a key listed in ``url_keys`` fails URL validation.
         """
         merged: dict[str, Any] = {**self._defaults, **context} if context else dict(self._defaults)
 
@@ -212,6 +213,10 @@ class TemplateRenderer:
         """Load and cache raw template text from disk."""
         filename = self._resolve_filename(template_name)
         if filename not in self._cache:
+            relative_path = Path(filename)
+            if relative_path.anchor or ".." in relative_path.parts:
+                msg = f"Email template must be inside the template directory: {template_name!r}"
+                raise ValueError(msg)
             template_path = self._template_dir / filename
             if not template_path.exists():
                 msg = f"Email template not found: {template_path}"

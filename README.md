@@ -163,7 +163,7 @@ To wire `EmailConfig.provide_service()` into an external DI container, see the e
 | `memory` | - | - | Testing (stores in class-level outbox) |
 | `file` | `FileConfig` | - | Development (unique `.eml` / `.txt` files) |
 | `smtp` | `SMTPConfig` | `smtp` | SMTP servers, Workspace relay, SASL `XOAUTH2` |
-| `gmail` | `GmailConfig` | `httpx` / `google` | Gmail REST API v1 (send or create drafts) |
+| `gmail` | `GmailConfig` | HTTP extra, optional `google` | Gmail REST API v1 (send or create drafts) |
 | `resend` | `ResendConfig` | `httpx` / `httpx2` / `aiohttp` | Resend HTTP API |
 | `sendgrid` | `SendGridConfig` | `httpx` / `httpx2` / `aiohttp` | SendGrid v3 HTTP API |
 | `mailgun` | `MailgunConfig` | `httpx` / `httpx2` / `aiohttp` | Mailgun HTTP API (US / EU) |
@@ -189,9 +189,11 @@ def test_sends_welcome_email() -> None:
 make install    # Install dependencies
 make test       # Run tests
 make lint       # Run prek, mypy, zuban, slotscheck, and zizmor
-make docs       # Build Sphinx documentation
-make check-all  # Run lint and test suite
+make docs       # Build Sphinx documentation (Python 3.14+)
+make check-all  # Run lint, unit tests, and integration tests (needs Docker or Podman)
 ```
+
+Development works on any supported Python version. Only the documentation build needs Python `3.14` or later.
 
 ## License
 

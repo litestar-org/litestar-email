@@ -6,31 +6,35 @@ Email Backends
 Available Backends
 ------------------
 
-+--------------+--------------------+-------------------------+----------------------------------------------+
-| Backend      | Config Class       | Optional Extra          | Use Case                                     |
-+==============+====================+=========================+==============================================+
-| ``console``  | None               | None                    | Local development (prints to stream/stdout)  |
-+--------------+--------------------+-------------------------+----------------------------------------------+
-| ``memory``   | None               | None                    | Unit testing (in-memory class outbox)        |
-+--------------+--------------------+-------------------------+----------------------------------------------+
-| ``file``     | ``FileConfig``     | None                    | Local development (``.eml`` / ``.txt`` files)|
-+--------------+--------------------+-------------------------+----------------------------------------------+
-| ``smtp``     | ``SMTPConfig``     | ``smtp``                | SMTP servers, Workspace relay, ``XOAUTH2``   |
-+--------------+--------------------+-------------------------+----------------------------------------------+
-| ``gmail``    | ``GmailConfig``    | ``httpx`` / ``google``  | Gmail REST API v1 (send or create drafts)    |
-+--------------+--------------------+-------------------------+----------------------------------------------+
-| ``resend``   | ``ResendConfig``   | ``httpx`` / ``aiohttp`` | Resend HTTP API                              |
-+--------------+--------------------+-------------------------+----------------------------------------------+
-| ``sendgrid`` | ``SendGridConfig`` | ``httpx`` / ``aiohttp`` | SendGrid v3 HTTP API                         |
-+--------------+--------------------+-------------------------+----------------------------------------------+
-| ``mailgun``  | ``MailgunConfig``  | ``httpx`` / ``aiohttp`` | Mailgun HTTP API (US and EU regions)         |
-+--------------+--------------------+-------------------------+----------------------------------------------+
-| ``ses``      | ``SESConfig``      | ``ses`` + HTTP extra    | Amazon SES API v2 (Simple and Raw MIME)      |
-+--------------+--------------------+-------------------------+----------------------------------------------+
++--------------+--------------------+---------------------------------+-----------------------------------------------+
+| Backend      | Config Class       | Optional Extra                  | Use Case                                      |
++==============+====================+=================================+===============================================+
+| ``console``  | None               | None                            | Local development (prints to stream/stdout)   |
++--------------+--------------------+---------------------------------+-----------------------------------------------+
+| ``memory``   | None               | None                            | Unit testing (in-memory class outbox)         |
++--------------+--------------------+---------------------------------+-----------------------------------------------+
+| ``file``     | ``FileConfig``     | None                            | Local development (``.eml`` / ``.txt`` files) |
++--------------+--------------------+---------------------------------+-----------------------------------------------+
+| ``smtp``     | ``SMTPConfig``     | ``smtp``                        | SMTP servers, Workspace relay, ``XOAUTH2``    |
++--------------+--------------------+---------------------------------+-----------------------------------------------+
+| ``gmail``    | ``GmailConfig``    | HTTP extra, optional ``google`` | Gmail REST API v1 (send or create drafts)     |
++--------------+--------------------+---------------------------------+-----------------------------------------------+
+| ``resend``   | ``ResendConfig``   | HTTP extra                      | Resend HTTP API                               |
++--------------+--------------------+---------------------------------+-----------------------------------------------+
+| ``sendgrid`` | ``SendGridConfig`` | HTTP extra                      | SendGrid v3 HTTP API                          |
++--------------+--------------------+---------------------------------+-----------------------------------------------+
+| ``mailgun``  | ``MailgunConfig``  | HTTP extra                      | Mailgun HTTP API (US and EU regions)          |
++--------------+--------------------+---------------------------------+-----------------------------------------------+
+| ``ses``      | ``SESConfig``      | ``ses`` + HTTP extra            | Amazon SES API v2 (Simple and Raw MIME)       |
++--------------+--------------------+---------------------------------+-----------------------------------------------+
 
 .. note::
 
-   HTTP API backends default to ``http_transport="httpx"`` (install ``litestar-email[httpx]``). Pass ``http_transport="httpx2"`` with ``litestar-email[httpx2]``, ``http_transport="aiohttp"`` with ``litestar-email[aiohttp]``, or supply a custom :class:`~litestar_email.transports.base.HTTPTransport` subclass.
+   "HTTP extra" means one of ``httpx``, ``httpx2``, or ``aiohttp``. HTTP API backends default to ``http_transport="httpx"`` (install ``litestar-email[httpx]``). Pass ``http_transport="httpx2"`` with ``litestar-email[httpx2]``, ``http_transport="aiohttp"`` with ``litestar-email[aiohttp]``, or supply a custom :class:`~litestar_email.transports.base.HTTPTransport` subclass.
+
+   ``httpx`` verifies TLS with the bundled ``certifi`` certificates, while ``httpx2`` uses the operating system trust store. If your endpoint uses a private certificate authority, set ``SSL_CERT_FILE`` or ``SSL_CERT_DIR``, or select ``http_transport="httpx2"``.
+
+   Any response outside ``2xx`` counts as a failed send, and redirects are not followed. Set endpoint URLs to their final address.
 
 File Backend
 ------------
@@ -183,7 +187,7 @@ Gmail REST API Backend
 Resend Backend
 --------------
 
-:class:`~litestar_email.backends.resend.ResendBackend` sends messages via the `Resend HTTP API <https://resend.com/>`_, including attachment ``content_type``, custom headers, HTML alternatives, and single or multiple ``reply_to`` addresses. Set ``api_url`` to route requests to a custom base URL or local email mock instead of ``https://api.resend.com``.
+:class:`~litestar_email.backends.resend.ResendBackend` sends messages via the `Resend HTTP API <https://resend.com/>`_, including attachment ``content_type``, custom headers, HTML alternatives, and single or multiple ``reply_to`` addresses. Set ``api_url`` to route requests to a custom base URL or local email mock instead of ``https://api.resend.com``. Leaving it as ``None`` or ``""`` sends to the live API.
 
 .. code-block:: python
 
@@ -197,7 +201,7 @@ Resend Backend
 SendGrid Backend
 ----------------
 
-:class:`~litestar_email.backends.sendgrid.SendGridBackend` sends messages via the `SendGrid v3 API <https://sendgrid.com/>`_. Single ``reply_to`` values map to ``reply_to``; multiple entries automatically map to ``reply_to_list``. Set ``api_url`` to route requests to a custom base URL or local email mock instead of ``https://api.sendgrid.com``.
+:class:`~litestar_email.backends.sendgrid.SendGridBackend` sends messages via the `SendGrid v3 API <https://sendgrid.com/>`_. Single ``reply_to`` values map to ``reply_to``; multiple entries automatically map to ``reply_to_list``. Set ``api_url`` to route requests to a custom base URL or local email mock instead of ``https://api.sendgrid.com``. Leaving it as ``None`` or ``""`` sends to the live API.
 
 .. code-block:: python
 
@@ -211,7 +215,7 @@ SendGrid Backend
 Mailgun Backend
 ---------------
 
-:class:`~litestar_email.backends.mailgun.MailgunBackend` delivers multipart form-data via the `Mailgun HTTP API <https://mailgun.com/>`_ for US (``region="us"``) and EU (``region="eu"``) endpoints. Custom headers are prefixed with ``h:`` and multiple ``reply_to`` addresses are comma-joined in ``h:Reply-To``. Set ``api_url`` to override the regional base URL with a custom endpoint or local email mock.
+:class:`~litestar_email.backends.mailgun.MailgunBackend` delivers multipart form-data via the `Mailgun HTTP API <https://mailgun.com/>`_ for US (``region="us"``) and EU (``region="eu"``) endpoints. Custom headers are prefixed with ``h:`` and multiple ``reply_to`` addresses are comma-joined in ``h:Reply-To``. Set ``api_url`` to override the regional base URL with a custom endpoint or local email mock. Leaving it as ``None`` or ``""`` sends to the live regional API.
 
 .. code-block:: python
 

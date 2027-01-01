@@ -8,6 +8,8 @@ import aiohttp
 import httpx
 import httpx2
 import pytest
+from aiohttp import web
+from aiohttp.test_utils import TestServer
 
 import litestar_email.transports as transports_module
 from litestar_email.exceptions import EmailConnectionError, MissingDependencyError
@@ -81,7 +83,7 @@ def test_httpx_transport_requires_package(
     """Test HttpxTransport and Httpx2Transport raise MissingDependencyError when their package is absent."""
     monkeypatch.setattr(dependencies, "_dependency_cache", {pkg_name: False})
 
-    with pytest.raises(MissingDependencyError, match=pkg_name):
+    with pytest.raises(MissingDependencyError, match=rf"litestar-email\[{pkg_name}\]"):
         transport_cls()
 
 
@@ -294,6 +296,29 @@ async def test_aiohttp_transport_post_json() -> None:
     response_cm.__aexit__.assert_awaited_once()
     assert await response.text() == "OK"
     mock_response.text.assert_awaited_once()
+
+
+async def test_aiohttp_transport_does_not_follow_redirects() -> None:
+    """Test AiohttpTransport returns a redirect instead of replaying the POST as a GET."""
+    followed: list[str] = []
+
+    async def redirect(_request: web.Request) -> web.Response:
+        return web.Response(status=301, headers={"Location": "/target"})
+
+    async def target(request: web.Request) -> web.Response:
+        followed.append(request.method)
+        return web.Response(status=200)
+
+    app = web.Application()
+    app.router.add_post("/emails", redirect)
+    app.router.add_route("*", "/target", target)
+
+    async with TestServer(app) as server, AiohttpTransport() as transport:
+        await transport.open()
+        response = await transport.post(str(server.make_url("/emails")), json={"to": "user@example.com"})
+
+    assert response.status_code == 301
+    assert followed == []
 
 
 @pytest.mark.parametrize(

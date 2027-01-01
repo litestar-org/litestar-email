@@ -125,7 +125,8 @@ class ResendConfig:
     """Configuration for the Resend HTTP API email backend.
 
     Set ``api_url`` to route requests to a custom base URL (for example
-    ``http://localhost:8025``) instead of ``https://api.resend.com``.
+    ``http://localhost:8025``) instead of ``https://api.resend.com``. ``None`` and
+    ``""`` both use the live Resend API.
     """
 
     api_key: str = ""
@@ -139,7 +140,8 @@ class SendGridConfig:
     """Configuration for the SendGrid v3 HTTP API email backend.
 
     Set ``api_url`` to route requests to a custom base URL (for example
-    ``http://localhost:8025``) instead of ``https://api.sendgrid.com``.
+    ``http://localhost:8025``) instead of ``https://api.sendgrid.com``. ``None`` and
+    ``""`` both use the live SendGrid API.
     """
 
     api_key: str = ""
@@ -153,7 +155,8 @@ class MailgunConfig:
     """Configuration for the Mailgun HTTP API email backend.
 
     Set ``api_url`` to route requests to a custom base URL (for example
-    ``http://localhost:8025``), overriding ``region``.
+    ``http://localhost:8025``), overriding ``region``. ``None`` and ``""`` both
+    use the live Mailgun API for ``region``.
     """
 
     api_key: str = ""

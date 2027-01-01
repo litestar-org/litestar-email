@@ -120,13 +120,13 @@ pre-release:                                        ## Start a pre-release: make
 .PHONY: docs
 docs:                                               ## Build HTML documentation with warnings as errors
 	@echo "${INFO} Building docs..."
-	@uv run sphinx-build -W --keep-going -b html docs docs/_build/html
+	@uv run --group docs sphinx-build -W --keep-going -b html docs docs/_build/html
 	@echo "${OK} Docs build complete"
 
 .PHONY: docs-linkcheck
 docs-linkcheck:                                     ## Check documentation links
 	@echo "${INFO} Checking docs links..."
-	@uv run sphinx-build -W --keep-going -b linkcheck docs docs/_build/linkcheck
+	@uv run --group docs sphinx-build -W --keep-going -b linkcheck docs docs/_build/linkcheck
 	@echo "${OK} Docs linkcheck complete"
 
 .PHONY: docs-clean
@@ -195,7 +195,7 @@ mypy:                                               ## Run mypy
 .PHONY: zuban
 zuban:                                              ## Run zuban
 	@echo "${INFO} Running zuban..."
-	@uv run zuban check
+	@uv run zuban check src tools
 	@echo "${OK} Zuban checks passed"
 
 .PHONY: type-check
@@ -234,7 +234,7 @@ fix:                                                ## Fix linting and formattin
 lint: prek type-check slotscheck zizmor             ## Run all linting checks
 
 .PHONY: check-all
-check-all: lint test-all coverage                   ## Run all checks (lint, test, coverage)
+check-all: lint coverage test-integration           ## Run all checks (integration tests need Docker or Podman)
 
 # =============================================================================
 # Email Testing Infrastructure
