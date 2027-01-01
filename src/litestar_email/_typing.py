@@ -117,6 +117,7 @@ class _FallbackQueueRetryBackoff:
     initial_delay: float = 2.0
     multiplier: float = 2.0
     max_delay: float = 120.0
+    jitter: float = 0.0
 
 
 class _FallbackQueueNonRetryableError(Exception):

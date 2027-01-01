@@ -63,7 +63,12 @@ def create_send_email_task(
         if retry_backoff is not None
         else QueueRetryBackoff(initial_delay=2.0, multiplier=2.0, max_delay=120.0)
     )
-    task_kwargs: dict[str, Any] = {"queue": queue, "retries": retries, "retry_backoff": resolved_backoff}
+    task_kwargs: dict[str, Any] = {
+        "queue": queue,
+        "retries": retries,
+        "retry_backoff": resolved_backoff,
+        "non_retryable": (EmailAuthenticationError,),
+    }
     if unique_by is not None:
         task_kwargs["unique_by"] = unique_by
 
