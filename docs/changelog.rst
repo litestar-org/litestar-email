@@ -38,6 +38,7 @@ Changed
 - Replace ``pyright`` with ``zuban`` alongside ``mypy``, enable ``disallow_any_generics = true``, set coverage ``fail_under = 90``, trim Ruff global ignores (including dropping ``PGH003``), and ban ``from __future__ import annotations`` with Ruff ``TID251`` instead of ``tools/no_future_annotations.py`` (`#66 <https://github.com/litestar-org/litestar-email/pull/66>`_).
 - Bump GitHub Actions pins (``astral-sh/setup-uv`` to ``v10.4.2`` in `#58 <https://github.com/litestar-org/litestar-email/pull/58>`_, ``actions/upload-pages-artifact`` to ``v5.0.1``, ``codecov/codecov-action`` to ``v7.2.0``, and ``amannn/action-semantic-pull-request`` to ``v6.1.5`` in `#66 <https://github.com/litestar-org/litestar-email/pull/66>`_) and group Dependabot updates weekly with a 7-day cooldown (`#66 <https://github.com/litestar-org/litestar-email/pull/66>`_).
 - Remove the documentation tools from the ``dev`` dependency group so contributors can use Python 3.11 through 3.15, record the 7-day dependency cooldown in ``uv.lock``, and install from the lockfile in CI (`#73 <https://github.com/litestar-org/litestar-email/pull/73>`_).
+- Simplify the README, add Litestar classifiers and provider keywords to the package metadata, declare the license with ``License-Expression``, and limit the source distribution to ``src`` and the standard project files (`#75 <https://github.com/litestar-org/litestar-email/pull/75>`_).
 
 Fixed
 ^^^^^

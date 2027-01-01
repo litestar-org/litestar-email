@@ -14,187 +14,120 @@
   </p>
 </div>
 
-Email support for Litestar applications. This plugin provides a pluggable email backend
-system for sending transactional emails with support for multiple providers.
+Send email from your [Litestar](https://litestar.dev) app through SMTP, Gmail, Resend, SendGrid, Mailgun, or Amazon SES. Your code stays the same when you change providers.
 
-## Installation
+[Documentation](https://litestar-org.github.io/litestar-email/) ·
+[Quickstart](https://litestar-org.github.io/litestar-email/usage/quickstart.html) ·
+[Changelog](https://litestar-org.github.io/litestar-email/changelog.html)
+
+## Quickstart
 
 ```bash
-uv add litestar-email
-# or
 pip install litestar-email
 ```
 
-Install optional extras for the transports, backends, and integrations you need:
-
-```bash
-# Default HTTP transport for API backends (Resend, SendGrid, Mailgun, SES, Gmail)
-pip install "litestar-email[httpx]"
-
-# Alternative HTTP transports
-pip install "litestar-email[httpx2]"
-pip install "litestar-email[aiohttp]"
-
-# Async SMTP backend (STARTTLS, SSL, SASL XOAUTH2)
-pip install "litestar-email[smtp]"
-
-# Amazon SES API v2 backend (adds botocore for SigV4 signing)
-pip install "litestar-email[ses,httpx]"
-
-# Gmail REST API v1 with Google ADC / Workspace delegation
-pip install "litestar-email[google,httpx]"
-
-# Optional integrations
-pip install "litestar-email[queues]"
-pip install "litestar-email[security]"
-```
-
-Requires Python `3.11`–`3.15` and Litestar `>=2.25.0`.
-
-## Usage
+This app prints each email to your terminal, so you can try it without an account:
 
 ```python
-from litestar import Litestar
-from litestar_email import EmailConfig, EmailPlugin
-
-config = EmailConfig(
-    backend="console",
-    from_email="noreply@example.com",
-    from_name="My App",
-)
-
-app = Litestar(plugins=[EmailPlugin(config=config)])
-```
-
-For production, pass a backend config object directly:
-
-```python
-from litestar_email import EmailConfig, EmailPlugin, SMTPConfig
-
-config = EmailConfig(
-    backend=SMTPConfig(host="smtp.example.com", port=587, use_tls=True),
-    from_email="noreply@example.com",
-)
-
-app = Litestar(plugins=[EmailPlugin(config=config)])
-```
-
-### Sending Email
-
-```python
-from litestar_email import EmailMessage
-
-message = EmailMessage(
-    subject="Welcome",
-    body="Thanks for signing up.",
-    to=["user@example.com"],
-)
-
-async with config.provide_service() as mailer:
-    await mailer.send_message(message)
-```
-
-If `message.from_email` is omitted, the service uses `config.from_email` and `config.from_name` as defaults. Set `enabled=False` on `EmailConfig` to turn sends into no-ops without opening backend connections.
-
-### Dependency Injection
-
-The plugin registers a handler-scoped `mailer` dependency on both Litestar `2.25+` and Litestar `3.0` (`NamedDependency[EmailService]`), and adds a matching typed binding on Litestar `3.0+` (`TypeDependency[EmailService]`):
-
-```python
-from litestar import get
+from litestar import Litestar, post
 from litestar.di import NamedDependency
-from litestar.params import FromPath
-from litestar_email import EmailMessage, EmailService
+from litestar_email import EmailConfig, EmailMessage, EmailPlugin, EmailService
 
-@get("/welcome/{email:str}")
-async def send_welcome(email: FromPath[str], mailer: NamedDependency[EmailService]) -> dict[str, str]:
+
+@post("/welcome")
+async def send_welcome(mailer: NamedDependency[EmailService]) -> dict[str, str]:
     await mailer.send_message(
-        EmailMessage(subject="Welcome", body="Thanks for signing up.", to=[email]),
+        EmailMessage(subject="Welcome", body="Thanks for signing up.", to=["user@example.com"])
     )
     return {"status": "sent"}
+
+
+email = EmailPlugin(config=EmailConfig(backend="console", from_email="noreply@example.com"))
+app = Litestar(route_handlers=[send_welcome], plugins=[email])
 ```
 
-On Litestar `3.0+`, you can also inject `mailer: TypeDependency[EmailService]`; both markers share one `EmailService` instance and honor overrides on the configured dependency key. When registering multiple `EmailPlugin` instances, give each `EmailConfig` unique `email_service_dependency_key` and `email_service_state_key` values.
+## Send real email
 
-Inside a request or `async with config.provide_service()`, the backend connection opens lazily on the first non-empty send, is reused for subsequent sends in that scope, and closes on exit.
+Install the extra for your provider, then change the backend. Your handlers stay the same.
 
-### HTML Email & Templates
+```bash
+pip install "litestar-email[httpx]"
+```
 
 ```python
-from litestar_email import EmailMultiAlternatives
+import os
 
-message = EmailMultiAlternatives(
-    subject="Welcome",
-    body="Thanks for signing up.",
-    html_body="<h1>Welcome</h1><p>Thanks for signing up.</p>",
-    to=["user@example.com"],
+from litestar_email import EmailConfig, EmailPlugin, ResendConfig
+
+email = EmailPlugin(
+    config=EmailConfig(
+        backend=ResendConfig(api_key=os.environ["RESEND_API_KEY"]),
+        from_email="noreply@example.com",
+    )
 )
 ```
 
-For file-backed templates with automatic HTML escaping, URL scheme validation, aliases, and plain-text conversion, use `TemplateRenderer`:
+| Send with | Backend | Extra |
+|---|---|---|
+| SMTP | `SMTPConfig` | `smtp` |
+| Gmail API | `GmailConfig` | `httpx` (add `google` for default credentials) |
+| Resend | `ResendConfig` | `httpx` |
+| SendGrid | `SendGridConfig` | `httpx` |
+| Mailgun | `MailgunConfig` | `httpx` |
+| Amazon SES | `SESConfig` | `httpx,ses` |
+| Terminal output | `"console"` | none |
+| Local files | `FileConfig` | none |
+| Memory, for tests | `"memory"` | none |
+
+See the [backends guide](https://litestar-org.github.io/litestar-email/usage/backends.html) for provider settings and other HTTP clients.
+
+## HTML templates
+
+`TemplateRenderer` fills in an HTML file, escapes the values, and creates the plain-text version:
 
 ```python
-from pathlib import Path
 from litestar_email import TemplateRenderer
 
-renderer = TemplateRenderer(Path("templates"), url_keys={"VERIFY_URL"})
-message = renderer.render_message(
+templates = TemplateRenderer("templates")
+message = templates.render_message(
     "welcome",
+    to="user@example.com",
     subject="Welcome",
-    to=["user@example.com"],
-    context={"USER_NAME": "Ada", "VERIFY_URL": "https://app.example.com/verify"},
+    context={"NAME": "Ada"},
 )
 ```
 
-### Message Serialization & Optional Extensions
-
-`EmailMessage.to_dict()` and `EmailMessage.from_dict()` produce JSON-safe payloads (with base64-encoded binary attachments) suitable for workers and outbox tables. Optional subpackages live under `litestar_email.extensions`:
-
-- `litestar_email.extensions.queues` (`[queues]`): `create_send_email_task()` and `enqueue_email()` with exponential retry backoff and `EmailAuthenticationError` mapped to `NonRetryableError`.
-- `litestar_email.extensions.security` (`[security]`): `SecurityEmailDispatcher` adapting `NotificationCommand` to `TemplateRenderer` + `EmailService` or an async `enqueue` hook.
-
-To wire `EmailConfig.provide_service()` into an external DI container, see the extensions guide.
-
-## Available Backends
-
-| Backend | Config Class | Extra | Use Case |
-|---|---|---|---|
-| `console` | - | - | Development (prints to stdout/stream) |
-| `memory` | - | - | Testing (stores in class-level outbox) |
-| `file` | `FileConfig` | - | Development (unique `.eml` / `.txt` files) |
-| `smtp` | `SMTPConfig` | `smtp` | SMTP servers, Workspace relay, SASL `XOAUTH2` |
-| `gmail` | `GmailConfig` | HTTP extra, optional `google` | Gmail REST API v1 (send or create drafts) |
-| `resend` | `ResendConfig` | `httpx` / `httpx2` / `aiohttp` | Resend HTTP API |
-| `sendgrid` | `SendGridConfig` | `httpx` / `httpx2` / `aiohttp` | SendGrid v3 HTTP API |
-| `mailgun` | `MailgunConfig` | `httpx` / `httpx2` / `aiohttp` | Mailgun HTTP API (US / EU) |
-| `ses` | `SESConfig` | `ses` + HTTP extra | Amazon SES API v2 (`Simple` and `Raw` MIME) |
-
-API backends accept `http_transport="httpx"` (default), `http_transport="httpx2"`, `http_transport="aiohttp"`, or a custom `HTTPTransport` subclass (such as `HttpxTransport(transport=httpx.MockTransport(...))` in tests).
-
 ## Testing
+
+Use the `"memory"` backend and check what was sent:
 
 ```python
 from litestar_email.backends import InMemoryBackend
 
-def test_sends_welcome_email() -> None:
-    InMemoryBackend.clear()
-    ...
-    assert len(InMemoryBackend.outbox) == 1
-    assert InMemoryBackend.outbox[0].subject == "Welcome"
+InMemoryBackend.clear()
+# call your handler
+assert InMemoryBackend.outbox[0].subject == "Welcome"
 ```
 
-## Development
+## Learn more
+
+- [Send from a background queue](https://litestar-org.github.io/litestar-email/usage/extensions.html) with `litestar-queues`
+- [Send account emails](https://litestar-org.github.io/litestar-email/usage/extensions.html) with `litestar-security`
+- [Use another dependency injection container](https://litestar-org.github.io/litestar-email/usage/extensions.html)
+- [Test against a local mail server](https://litestar-org.github.io/litestar-email/usage/testing.html)
+
+Requires Python 3.11+ and Litestar 2.25+. Litestar 3 support is tested against its development branch.
+
+## Contributing
 
 ```bash
-make install    # Install dependencies
-make test       # Run tests
-make lint       # Run prek, mypy, zuban, slotscheck, and zizmor
-make docs       # Build Sphinx documentation (Python 3.14+)
-make check-all  # Run lint, unit tests, and integration tests (needs Docker or Podman)
+make install
+make test
+make lint
 ```
 
-Development works on any supported Python version. Only the documentation build needs Python `3.14` or later.
+`make docs` needs Python 3.14+. `make check-all` also runs the integration tests, which need Docker or Podman.
 
 ## License
 
-MIT
+[MIT](https://github.com/litestar-org/litestar-email/blob/main/LICENSE)

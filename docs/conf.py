@@ -73,6 +73,7 @@ templates_path = ["_templates"]
 exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]
 
 html_theme = "shibuya"
+html_baseurl = "https://litestar-org.github.io/litestar-email/"
 html_title = "Litestar Email"
 html_short_title = "Litestar Email"
 pygments_style = "default"
@@ -82,13 +83,16 @@ html_css_files = ["custom.css", "syntax-highlighting.css"]
 html_show_sourcelink = True
 html_copy_source = True
 
+site_description = (
+    "Async email plugin for Litestar with SMTP, Gmail, Resend, SendGrid, Mailgun, and Amazon SES support."
+)
 html_meta = {
-    "description": "Async transactional email plugin with pluggable backends for Litestar applications.",
+    "description": site_description,
     "keywords": "litestar, email, smtp, gmail, resend, sendgrid, mailgun, ses, python, async",
     "author": "Litestar Organization",
     "og:title": "Litestar Email Documentation",
     "og:type": "website",
-    "og:description": "Async transactional email plugin with pluggable backends for Litestar applications.",
+    "og:description": site_description,
     "og:site_name": "Litestar Email",
     "twitter:card": "summary_large_image",
 }
