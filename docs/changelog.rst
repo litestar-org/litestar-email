@@ -28,6 +28,7 @@ Changed
 - Replace single-context-manager ``AsyncExitStack`` usage in ``EmailConfig._provide_service_dependency`` with ``async with``.
 - Consolidate duplicate MIME byte serialization, ``text/html`` alternative lookup, and the ``OPTIONAL_DEPENDENCIES`` map across backends and ``litestar_email.utils.module_loader``.
 - Replace ``pyright`` with ``zuban`` alongside ``mypy``, enable ``disallow_any_generics = true``, set coverage ``fail_under = 90``, drop the ``PGH003`` Ruff ignore, and ban ``from __future__ import annotations`` with Ruff ``TID251`` instead of ``tools/no_future_annotations.py``.
+- Bump GitHub Actions pins (``actions/upload-pages-artifact`` to ``v5.0.1``, ``codecov/codecov-action`` to ``v7.2.0``, ``amannn/action-semantic-pull-request`` to ``v6.1.5``) and group Dependabot updates weekly with a 7-day cooldown.
 
 Fixed
 ^^^^^

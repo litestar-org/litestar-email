@@ -121,15 +121,23 @@ class EmailMultiAlternatives(EmailMessage):
             self.attach_alternative(self.html_body, "text/html")
 
     def to_dict(self) -> dict[str, Any]:
-        """Serialize including ``html_body``."""
-        payload = super().to_dict()
+        """Serialize including ``html_body``.
+
+        Uses two-argument ``super()`` because zero-argument ``super()`` fails on
+        slotted dataclasses in Python 3.11 and 3.12 when the class is recreated.
+        """
+        payload = super(EmailMultiAlternatives, self).to_dict()
         payload["html_body"] = self.html_body
         return payload
 
     @classmethod
     def from_dict(cls, data: "Mapping[str, Any]") -> Self:
-        """Deserialize an :class:`EmailMultiAlternatives` without duplicating ``html_body``."""
-        instance = super().from_dict(data)
+        """Deserialize an :class:`EmailMultiAlternatives` without duplicating ``html_body``.
+
+        Uses two-argument ``super()`` for Python 3.11 and 3.12 slotted-dataclass
+        compatibility.
+        """
+        instance = super(EmailMultiAlternatives, cls).from_dict(data)
         html_body = data.get("html_body")
         if html_body is not None:
             instance.html_body = str(html_body)
