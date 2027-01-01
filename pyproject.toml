@@ -28,7 +28,7 @@ license = { text = "MIT" }
 name = "litestar-email"
 readme = "README.md"
 requires-python = ">=3.11"
-version = "0.5.1"
+version = "0.6.0"
 
 [project.urls]
 Changelog = "https://litestar-org.github.io/litestar-email/changelog.html"
@@ -90,7 +90,7 @@ packages = ["src/litestar_email"]
 allow_dirty = true
 commit = false
 commit_args = "--no-verify"
-current_version = "0.5.1"
+current_version = "0.6.0"
 ignore_missing_files = false
 ignore_missing_version = false
 message = "chore(release): bump to v{new_version}"
@@ -165,6 +165,7 @@ extensions = [
   "litestar-security>=0.13.0",
   "svcs>=24.1.0",
 ]
+integration = ["pytest-databases>=0.22.0"]
 lint = [
   "codespell",
   "mypy",
@@ -190,6 +191,7 @@ test = [
 tests = [
   { include-group = "backends" },
   { include-group = "extensions" },
+  { include-group = "integration" },
   { include-group = "test" },
 ]
 
@@ -204,6 +206,7 @@ filterwarnings = [
   "ignore::DeprecationWarning:xdist.*",
   "ignore::DeprecationWarning:importlib._bootstrap",
 ]
+markers = ["integration: tests requiring a container runtime via pytest-databases"]
 testpaths = ["src/tests"]
 
 [tool.coverage.report]
@@ -248,6 +251,7 @@ litestar = false
 litestar-email = false
 litestar-queues = false
 litestar-security = false
+pytest-databases = false
 zuban = false
 
 #########
@@ -328,7 +332,7 @@ ban-relative-imports = "all"
   "T201",
   "TID252",
 ]
-"tools/**/*" = ["BLE001", "D", "S310", "S404", "S603", "S607", "T201"]
+"tools/**/*" = ["D", "S404", "S603", "S607"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 12
