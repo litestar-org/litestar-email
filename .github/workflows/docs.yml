@@ -30,10 +30,12 @@ jobs:
         run: uv python install 3.14
 
       - name: Install dependencies
-        run: uv sync --all-extras --group docs --python 3.14
+        run: uv sync --no-dev --all-extras --group docs --python 3.14
 
       - name: Build documentation
-        run: uv run python tools/build_docs.py docs-build
+        env:
+          UV_NO_SYNC: "1"
+        run: uv run --no-sync python tools/build_docs.py docs-build
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
