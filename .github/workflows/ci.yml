@@ -30,7 +30,7 @@ jobs:
         run: uv python install 3.14
 
       - name: Install dependencies
-        run: uv sync --no-dev --all-extras --group docs --group lint --group tests --python 3.14
+        run: uv sync --locked --no-dev --all-extras --group lint --group tests --python 3.14
 
       - name: Execute prek
         id: prek
@@ -44,7 +44,7 @@ jobs:
       - name: Run zuban
         id: zuban
         if: always() && steps.mypy.conclusion != 'skipped' && steps.mypy.conclusion != 'cancelled'
-        run: uv run --no-sync zuban check
+        run: uv run --no-sync zuban check src tools
 
       - name: Run slotscheck
         id: slotscheck
@@ -110,7 +110,7 @@ jobs:
         run: uv python install 3.14
 
       - name: Install dependencies
-        run: uv sync --no-dev --all-extras --group docs --python 3.14
+        run: uv sync --locked --no-dev --all-extras --group docs --python 3.14
 
       - name: Build docs
         env:
@@ -219,7 +219,7 @@ jobs:
         run: uv python install 3.14
 
       - name: Install dependencies
-        run: uv sync --no-dev --all-extras --group test --group integration --python 3.14
+        run: uv sync --locked --no-dev --all-extras --group test --group integration --python 3.14
 
       - name: Run Mailpit and MailDotNull integration tests
         run: uv run --no-sync pytest src/tests/integration -v

@@ -48,7 +48,7 @@ jobs:
       - name: Install dependencies
         env:
           UV_PYTHON: ${{ inputs.python-version }}
-        run: uv sync --no-dev --all-extras --group test --group extensions
+        run: uv sync --locked --no-dev --all-extras --group test --group extensions
 
       - name: Test
         if: ${{ !inputs.coverage }}

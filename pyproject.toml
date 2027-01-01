@@ -148,7 +148,6 @@ backends = [
 build = ["bump-my-version"]
 dev = [
   { include-group = "build" },
-  { include-group = "docs" },
   { include-group = "lint" },
   { include-group = "tests" },
 ]
@@ -244,11 +243,11 @@ source = ["src/litestar_email"]
 exclude-newer = "7 days"
 
 [tool.uv.dependency-groups]
-dev = { requires-python = ">=3.14" }
 docs = { requires-python = ">=3.14" }
 
 [tool.uv.exclude-newer-package]
 advanced-alchemy = false
+httpcore2 = false
 httpx2 = false
 litestar = false
 litestar-email = false
