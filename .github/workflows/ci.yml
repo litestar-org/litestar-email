@@ -30,7 +30,7 @@ jobs:
         run: uv python install 3.14
 
       - name: Install dependencies
-        run: uv sync --no-dev --all-extras --group lint --group tests --python 3.14
+        run: uv sync --no-dev --all-extras --group docs --group lint --group tests --python 3.14
 
       - name: Execute prek
         id: prek
