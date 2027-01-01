@@ -44,8 +44,8 @@ Security & Escaping Defaults
 
 - **HTML escaping**: Every substituted placeholder value is escaped with ``html.escape(..., quote=True)``.
 - **URL validation**: Keys listed in ``url_keys`` must resolve to absolute ``http://`` or ``https://`` URLs with a non-empty host. Schemes such as ``javascript:`` or ``data:`` raise ``ValueError``.
-- **Path containment**: Template names are resolved strictly inside the configured base directory; directory traversal attempts raise ``ValueError``.
-- **Strict mode**: With ``strict=True`` (the default), any placeholder left unresolved after substitution raises ``ValueError``.
+- **Path containment**: Template names and aliases must be relative paths inside the configured directory. Absolute paths and names containing ``..`` raise ``ValueError``.
+- **Strict mode**: By default, a placeholder with no value renders as ``{{MISSING:KEY}}``. Pass ``strict=True`` to raise ``KeyError`` instead.
 - **Plain-text fallback**: :meth:`~litestar_email.templates.TemplateRenderer.render_message` uses :func:`~litestar_email.templates.html_to_text` to derive a readable plain-text body automatically when ``text_body`` is not supplied.
 
 Plain-Text Conversion

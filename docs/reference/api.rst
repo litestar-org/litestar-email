@@ -127,11 +127,13 @@ Transports
 
 .. automodule:: litestar_email.transports.httpx
    :members:
+   :inherited-members:
    :undoc-members:
    :show-inheritance:
 
 .. automodule:: litestar_email.transports.httpx2
    :members:
+   :inherited-members:
    :undoc-members:
    :show-inheritance:
 
