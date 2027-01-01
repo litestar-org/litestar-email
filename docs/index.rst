@@ -1,5 +1,5 @@
 :layout: landing
-:description: Email support for Litestar applications with pluggable async backends, templates, and optional extensions.
+:description: Async email plugin for Litestar with SMTP, Gmail, Resend, SendGrid, Mailgun, and Amazon SES support.
 
 .. container::
     :name: home-head
@@ -31,7 +31,7 @@
 
 .. rst-class:: lead
 
-    Email support for Litestar applications. This plugin provides a pluggable email backend system for sending transactional emails with support for multiple providers.
+    Send email from your Litestar app through SMTP, Gmail, Resend, SendGrid, Mailgun, or Amazon SES. Your code stays the same when you change providers.
 
 Use a single async :class:`~litestar_email.service.EmailService` API across local console, in-memory, and file backends as well as SMTP (including SASL ``XOAUTH2``), Gmail REST API, Resend, SendGrid, Mailgun, and Amazon SES v2.
 
