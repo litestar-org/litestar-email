@@ -1,6 +1,7 @@
 """Tests for FileBackend and FileConfig."""
 
 import email
+import logging
 from datetime import UTC, datetime
 from io import StringIO
 from pathlib import Path
@@ -117,18 +118,22 @@ async def test_file_backend_send_empty_list_does_not_create_dir(tmp_path: Path) 
     assert not target.exists()
 
 
-async def test_file_backend_fail_silently_on_bad_directory(tmp_path: Path) -> None:
-    """Test directory creation errors honor fail_silently."""
+async def test_file_backend_fail_silently_on_bad_directory(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """Test directory creation errors log and honor fail_silently."""
     blocker = tmp_path / "blocker"
     blocker.write_text("not a directory", encoding="utf-8")
     bad_path = blocker / "subdir"
-    message = EmailMessage(subject="Fail", body="body", to=["u@example.com"])
+    message = EmailMessage(subject="Fail", body="secret-file-body", to=["u@example.com"])
 
     with pytest.raises(EmailDeliveryError, match="Failed to prepare"):
         await FileBackend(config=FileConfig(path=bad_path), fail_silently=False).send_messages([message])
 
-    count = await FileBackend(config=FileConfig(path=bad_path), fail_silently=True).send_messages([message])
+    with caplog.at_level(logging.WARNING, logger="litestar_email.backends.file"):
+        count = await FileBackend(config=FileConfig(path=bad_path), fail_silently=True).send_messages([message])
     assert count == 0
+    assert len(caplog.records) == 1
+    assert caplog.records[0].exc_info is not None
+    assert "secret-file-body" not in caplog.text
 
 
 async def test_file_backend_default_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -139,8 +144,8 @@ async def test_file_backend_default_config(tmp_path: Path, monkeypatch: pytest.M
     assert backend._config.format == "eml"
 
 
-async def test_file_backend_per_message_write_failure(tmp_path: Path) -> None:
-    """Test per-message write failure raises EmailDeliveryError unless fail_silently=True."""
+async def test_file_backend_per_message_write_failure(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """Test per-message write failure raises EmailDeliveryError unless fail_silently=True, logging warnings."""
 
     class BoomBackend(FileBackend):
         __slots__ = ()
@@ -149,8 +154,12 @@ async def test_file_backend_per_message_write_failure(tmp_path: Path) -> None:
             msg = "simulated disk error"
             raise OSError(msg)
 
-    message = EmailMessage(subject="Boom", body="body", to=["u@example.com"])
+    message = EmailMessage(subject="Boom", body="secret-write-body", to=["u@example.com"])
     with pytest.raises(EmailDeliveryError, match="Failed to write"):
         await BoomBackend(config=FileConfig(path=tmp_path)).send_messages([message])
 
-    assert await BoomBackend(config=FileConfig(path=tmp_path), fail_silently=True).send_messages([message]) == 0
+    with caplog.at_level(logging.WARNING, logger="litestar_email.backends.file"):
+        assert await BoomBackend(config=FileConfig(path=tmp_path), fail_silently=True).send_messages([message]) == 0
+    assert len(caplog.records) == 1
+    assert caplog.records[0].exc_info is not None
+    assert "secret-write-body" not in caplog.text

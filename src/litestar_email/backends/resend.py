@@ -77,10 +77,9 @@ class ResendBackend(_HTTPAPIBackend):
         if message.body:
             payload["text"] = message.body
 
-        for content, mimetype in message.alternatives:
-            if mimetype == "text/html":
-                payload["html"] = content
-                break
+        html_body = self._get_html_alternative(message)
+        if html_body is not None:
+            payload["html"] = html_body
 
         if message.cc:
             payload["cc"] = message.cc

@@ -3,7 +3,7 @@
 This module provides the default HTTP transport for API-based email backends.
 """
 
-from typing import TYPE_CHECKING, Any, Self, cast
+from typing import TYPE_CHECKING, Any, Self
 
 from litestar_email.exceptions import EmailConnectionError
 from litestar_email.utils.module_loader import ensure_httpx2
@@ -51,7 +51,7 @@ class Httpx2Response:
         Returns:
             Header value or ``default``.
         """
-        return cast("str | None", self._response.headers.get(name, default))
+        return self._response.headers.get(name, default)
 
 
 class Httpx2Transport:

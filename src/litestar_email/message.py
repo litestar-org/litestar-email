@@ -83,14 +83,11 @@ class EmailMessage:
         raw_attachments = data.get("attachments", [])
         attachments: list[tuple[str, bytes, str]] = []
         for item in raw_attachments:
-            if isinstance(item, dict):
-                raw_content = item["content"]
-                decoded = raw_content if isinstance(raw_content, bytes) else base64.b64decode(raw_content)
-                attachments.append((str(item["filename"]), decoded, str(item["mimetype"])))
-            else:
-                filename, raw_content, mimetype = item
-                decoded = raw_content if isinstance(raw_content, bytes) else base64.b64decode(raw_content)
-                attachments.append((str(filename), decoded, str(mimetype)))
+            filename, raw_content, mimetype = (
+                (item["filename"], item["content"], item["mimetype"]) if isinstance(item, dict) else item
+            )
+            decoded = raw_content if isinstance(raw_content, bytes) else base64.b64decode(raw_content)
+            attachments.append((str(filename), decoded, str(mimetype)))
 
         raw_alternatives = data.get("alternatives", [])
         alternatives: list[tuple[str, str]] = [
@@ -124,14 +121,22 @@ class EmailMultiAlternatives(EmailMessage):
             self.attach_alternative(self.html_body, "text/html")
 
     def to_dict(self) -> dict[str, Any]:
-        """Serialize including ``html_body``."""
+        """Serialize including ``html_body``.
+
+        Uses two-argument ``super()`` because zero-argument ``super()`` fails on
+        slotted dataclasses in Python 3.11 and 3.12 when the class is recreated.
+        """
         payload = super(EmailMultiAlternatives, self).to_dict()
         payload["html_body"] = self.html_body
         return payload
 
     @classmethod
     def from_dict(cls, data: "Mapping[str, Any]") -> Self:
-        """Deserialize an :class:`EmailMultiAlternatives` without duplicating ``html_body``."""
+        """Deserialize an :class:`EmailMultiAlternatives` without duplicating ``html_body``.
+
+        Uses two-argument ``super()`` for Python 3.11 and 3.12 slotted-dataclass
+        compatibility.
+        """
         instance = super(EmailMultiAlternatives, cls).from_dict(data)
         html_body = data.get("html_body")
         if html_body is not None:

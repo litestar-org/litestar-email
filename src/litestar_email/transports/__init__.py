@@ -6,6 +6,7 @@ transport uses ``httpx2``; applications already depending on ``aiohttp`` can opt
 into ``http_transport="aiohttp"`` or supply a custom :class:`HTTPTransport`.
 """
 
+from importlib import import_module
 from typing import TYPE_CHECKING
 
 from litestar_email.transports.base import HTTPResponse, HTTPTransport
@@ -38,25 +39,15 @@ def __getattr__(name: str) -> object:
     Raises:
         AttributeError: If ``name`` is not exported by this package.
     """
-    if name == "Httpx2Transport":
-        from litestar_email.transports.httpx2 import Httpx2Transport
-
-        return Httpx2Transport
-
-    if name == "Httpx2Response":
-        from litestar_email.transports.httpx2 import Httpx2Response
-
-        return Httpx2Response
-
-    if name == "AiohttpTransport":
-        from litestar_email.transports.aiohttp import AiohttpTransport
-
-        return AiohttpTransport
-
-    if name == "AiohttpResponse":
-        from litestar_email.transports.aiohttp import AiohttpResponse
-
-        return AiohttpResponse
+    exports = {
+        "AiohttpResponse": "aiohttp",
+        "AiohttpTransport": "aiohttp",
+        "Httpx2Response": "httpx2",
+        "Httpx2Transport": "httpx2",
+    }
+    submodule = exports.get(name)
+    if submodule is not None:
+        return getattr(import_module(f"litestar_email.transports.{submodule}"), name)
 
     msg = f"module {__name__!r} has no attribute {name!r}"
     raise AttributeError(msg)

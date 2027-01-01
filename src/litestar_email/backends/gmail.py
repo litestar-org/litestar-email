@@ -1,13 +1,9 @@
 """Gmail REST API v1 email backend supporting OAuth2 tokens and Google ADC."""
 
+import asyncio
 import base64
-from email.generator import BytesGenerator
-from email.policy import SMTP as SMTP_POLICY
-from io import BytesIO
 from typing import TYPE_CHECKING, Any, ClassVar
 from urllib.parse import quote
-
-import anyio
 
 from litestar_email.backends.base import _HTTPAPIBackend
 from litestar_email.exceptions import EmailAuthenticationError
@@ -83,11 +79,7 @@ class GmailBackend(_HTTPAPIBackend):
         """Serialize ``message`` to base64url RFC 5322 MIME and POST to Gmail API."""
         transport = self._require_transport()
         token = await self._resolve_access_token()
-
-        mime_msg = self._build_mime_message(message, include_bcc=True)
-        buffer = BytesIO()
-        BytesGenerator(buffer, policy=SMTP_POLICY).flatten(mime_msg)
-        raw_encoded = base64.urlsafe_b64encode(buffer.getvalue()).decode("ascii")
+        raw_encoded = base64.urlsafe_b64encode(self._build_mime_bytes(message, include_bcc=True)).decode("ascii")
 
         base_url = self._config.api_url.rstrip("/")
         user_segment = quote(self._config.user_id, safe="")
@@ -103,7 +95,10 @@ class GmailBackend(_HTTPAPIBackend):
 
     async def _resolve_access_token(self) -> str:
         """Obtain an OAuth2 bearer token using the configured credential source."""
-        if self._config.access_token:
+        if self._config.access_token is not None:
+            if not self._config.access_token:
+                msg = "Gmail access_token must not be empty"
+                raise EmailAuthenticationError(msg)
             return self._config.access_token
 
         if self._config.token_provider is not None:
@@ -113,7 +108,7 @@ class GmailBackend(_HTTPAPIBackend):
                 raise EmailAuthenticationError(msg)
             return token
 
-        return await anyio.to_thread.run_sync(self._fetch_adc_token)
+        return await asyncio.to_thread(self._fetch_adc_token)
 
     def _fetch_adc_token(self) -> str:
         """Load and refresh Google Application Default Credentials."""

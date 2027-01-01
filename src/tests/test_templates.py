@@ -89,3 +89,20 @@ def test_template_renderer_render_message_auto_text(tmp_path: Path) -> None:
     assert message.reply_to == ["support@example.com"]
     assert message.body == "Welcome Cody Glad you joined."
     assert message.html_body == "<h1>Welcome Cody</h1><p>Glad you joined.</p>"
+
+
+def test_template_renderer_is_cached_and_preload(tmp_path: Path) -> None:
+    """Test is_cached and preload share resolved cache keys across aliases, stems, and filenames."""
+    (tmp_path / "welcome.html").write_text("<p>Hi</p>", encoding="utf-8")
+    renderer = TemplateRenderer(tmp_path, aliases={"greet": "welcome"})
+    assert renderer.is_cached("greet") is False
+    assert renderer.is_cached("welcome") is False
+    assert renderer.is_cached("welcome.html") is False
+
+    renderer.preload("greet")
+    assert renderer.is_cached("greet") is True
+    assert renderer.is_cached("welcome") is True
+    assert renderer.is_cached("welcome.html") is True
+
+    renderer.clear_cache()
+    assert renderer.is_cached("greet") is False

@@ -25,32 +25,31 @@ Base :class:`~litestar_email.message.EmailMessage` and :class:`~litestar_email.m
 
 Binary attachments are base64-encoded automatically in ``to_dict()`` and decoded in ``from_dict()``.
 
-Dishka DI (``[dishka]``)
-------------------------
+Integrating an external DI container
+------------------------------------
 
-.. code-block:: bash
+``litestar-email`` does not ship adapters for specific third-party dependency injection libraries. Wire it into any async DI container using :meth:`EmailConfig.provide_service() <litestar_email.config.EmailConfig.provide_service>`:
 
-    pip install "litestar-email[dishka]"
-
-:class:`~litestar_email.extensions.dishka.EmailProvider` registers:
-
-- :class:`~litestar_email.config.EmailConfig` at ``Scope.APP``
-- :class:`~litestar_email.service.EmailService` at ``Scope.REQUEST`` (async generator with lazy backend open and request-end close)
-- Optional :class:`~litestar_email.templates.TemplateRenderer` at ``Scope.APP`` when passed via ``renderer=``
+- Register :class:`~litestar_email.config.EmailConfig` (and optionally :class:`~litestar_email.templates.TemplateRenderer`) at application scope.
+- Register :class:`~litestar_email.service.EmailService` at request or handler scope as an async generator or async context manager wrapping ``config.provide_service()``. The backend opens lazily on the first non-empty send and closes when the scope exits.
+- To reuse the instance attached to a Litestar app, read ``app.state[config.email_service_state_key]`` or ``app.plugins.get(EmailPlugin).config``.
+- :class:`~litestar_email.plugin.EmailPlugin` preserves existing entries in ``app_config.dependencies``, ``app_config.signature_namespace``, and ``app_config.state``, so caller-registered bindings remain in place.
 
 .. code-block:: python
 
+    from collections.abc import AsyncGenerator
     from pathlib import Path
-    from dishka import make_async_container
-    from litestar_email import EmailConfig, TemplateRenderer
-    from litestar_email.extensions.dishka import EmailProvider
 
-    container = make_async_container(
-        EmailProvider(
-            EmailConfig(backend="console", from_email="noreply@example.com"),
-            renderer=TemplateRenderer(Path("templates")),
-        )
-    )
+    from litestar_email import EmailConfig, EmailService, TemplateRenderer
+
+    config = EmailConfig(backend="console", from_email="noreply@example.com")
+    renderer = TemplateRenderer(Path("templates"))
+
+
+    async def provide_mailer(email_config: EmailConfig) -> AsyncGenerator[EmailService, None]:
+        """Yield a request- or handler-scoped EmailService for your container."""
+        async with email_config.provide_service() as mailer:
+            yield mailer
 
 Litestar Queues (``[queues]``)
 ------------------------------

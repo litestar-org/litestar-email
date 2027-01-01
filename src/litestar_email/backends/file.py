@@ -1,16 +1,13 @@
 """File email backend writing each outgoing message to disk."""
 
+import asyncio
+import logging
 import re
 from datetime import UTC, datetime
-from email.generator import BytesGenerator
-from email.policy import SMTP as SMTP_POLICY
-from functools import partial
-from io import BytesIO, StringIO
+from io import StringIO
 from itertools import count
 from pathlib import Path
 from typing import TYPE_CHECKING
-
-import anyio
 
 from litestar_email.backends.base import BaseEmailBackend
 from litestar_email.backends.console import render_text_message
@@ -21,6 +18,8 @@ if TYPE_CHECKING:
     from litestar_email.message import EmailMessage
 
 __all__ = ("FileBackend",)
+
+logger = logging.getLogger(__name__)
 
 _SLUG_PATTERN = re.compile(r"[^a-z0-9]+")
 _SLUG_MAX_LENGTH = 50
@@ -67,8 +66,7 @@ class FileBackend(BaseEmailBackend):
 
     async def open(self) -> bool:
         """Create the output directory if it does not already exist."""
-        mkdir_call = partial(Path(self._config.path).mkdir, parents=True, exist_ok=True)
-        await anyio.to_thread.run_sync(mkdir_call)
+        await asyncio.to_thread(Path(self._config.path).mkdir, parents=True, exist_ok=True)
         return True
 
     async def send_messages(self, messages: list["EmailMessage"]) -> int:
@@ -93,6 +91,7 @@ class FileBackend(BaseEmailBackend):
             if not self.fail_silently:
                 msg = f"Failed to prepare file backend directory {self._config.path!r}"
                 raise EmailDeliveryError(msg) from exc
+            logger.warning("Failed to prepare file backend directory %r", self._config.path, exc_info=True)
             return 0
 
         num_sent = 0
@@ -104,12 +103,13 @@ class FileBackend(BaseEmailBackend):
                 if not self.fail_silently:
                     msg = f"Failed to write email to {self._config.path!r}"
                     raise EmailDeliveryError(msg) from exc
+                logger.warning("Failed to write email to %r", self._config.path, exc_info=True)
         return num_sent
 
     async def _write_message(self, message: "EmailMessage") -> None:
         """Serialize and atomically write a single message without overwriting existing files."""
         if self._config.format == "eml":
-            payload = self._build_eml_bytes(message)
+            payload = self._build_mime_bytes(message, include_bcc=True)
         else:
             buffer = StringIO()
             _, _, from_formatted = self._resolve_from(message)
@@ -120,7 +120,7 @@ class FileBackend(BaseEmailBackend):
         while True:
             target = base_dir / self._build_filename(message)
             try:
-                await anyio.to_thread.run_sync(self._write_bytes_exclusive, target, payload)
+                await asyncio.to_thread(self._write_bytes_exclusive, target, payload)
             except FileExistsError:
                 continue
             else:
@@ -133,13 +133,6 @@ class FileBackend(BaseEmailBackend):
         slug = self._slugify(message.subject)
         extension = "eml" if self._config.format == "eml" else "txt"
         return f"{timestamp}-{counter}-{slug}.{extension}"
-
-    def _build_eml_bytes(self, message: "EmailMessage") -> bytes:
-        """Serialize ``message`` to RFC 5322 bytes using ``email.policy.SMTP``."""
-        mime_msg = self._build_mime_message(message, include_bcc=True)
-        buffer = BytesIO()
-        BytesGenerator(buffer, policy=SMTP_POLICY).flatten(mime_msg)
-        return buffer.getvalue()
 
     @staticmethod
     def _slugify(subject: str) -> str:

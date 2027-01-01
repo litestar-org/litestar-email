@@ -153,11 +153,6 @@ Typing & Utilities
 Optional Extensions
 -------------------
 
-.. automodule:: litestar_email.extensions.dishka.provider
-   :members:
-   :undoc-members:
-   :show-inheritance:
-
 .. automodule:: litestar_email.extensions.queues.tasks
    :members:
    :undoc-members:

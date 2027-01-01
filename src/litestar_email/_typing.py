@@ -7,7 +7,7 @@ private module so fallback shims can evolve without widening the public API.
 from dataclasses import dataclass
 from importlib import import_module
 from types import ModuleType
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NoReturn
 
 from litestar_email.exceptions import MissingDependencyError
 from litestar_email.utils.dependencies import (
@@ -17,10 +17,10 @@ from litestar_email.utils.dependencies import (
     reset_dependency_cache,
 )
 from litestar_email.utils.module_loader import (
+    OPTIONAL_DEPENDENCIES,
     ensure_aiohttp,
     ensure_aiosmtplib,
     ensure_botocore,
-    ensure_dishka,
     ensure_google_auth,
     ensure_httpx2,
     ensure_litestar_queues,
@@ -28,10 +28,6 @@ from litestar_email.utils.module_loader import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
-    from dishka import Provider as DishkaProvider
-    from dishka import Scope as DishkaScope
     from litestar_queues import NonRetryableError as QueueNonRetryableError
     from litestar_queues import RetryBackoff as QueueRetryBackoff
     from litestar_queues import get_current_task_context
@@ -42,13 +38,10 @@ __all__ = (
     "AIOHTTP_INSTALLED",
     "AIOSMTPLIB_INSTALLED",
     "BOTOCORE_INSTALLED",
-    "DISHKA_INSTALLED",
     "GOOGLE_AUTH_INSTALLED",
     "HTTPX2_INSTALLED",
     "LITESTAR_QUEUES_INSTALLED",
     "LITESTAR_SECURITY_INSTALLED",
-    "DishkaProvider",
-    "DishkaScope",
     "MissingDependencyError",
     "NotificationCommand",
     "OptionalDependencyFlag",
@@ -58,7 +51,6 @@ __all__ = (
     "ensure_aiohttp",
     "ensure_aiosmtplib",
     "ensure_botocore",
-    "ensure_dishka",
     "ensure_google_auth",
     "ensure_httpx2",
     "ensure_litestar_queues",
@@ -74,22 +66,10 @@ __all__ = (
 AIOHTTP_INSTALLED: OptionalDependencyFlag = dependency_flag("aiohttp")
 AIOSMTPLIB_INSTALLED: OptionalDependencyFlag = dependency_flag("aiosmtplib")
 BOTOCORE_INSTALLED: OptionalDependencyFlag = dependency_flag("botocore")
-DISHKA_INSTALLED: OptionalDependencyFlag = dependency_flag("dishka")
 GOOGLE_AUTH_INSTALLED: OptionalDependencyFlag = dependency_flag("google.auth")
 HTTPX2_INSTALLED: OptionalDependencyFlag = dependency_flag("httpx2")
 LITESTAR_QUEUES_INSTALLED: OptionalDependencyFlag = dependency_flag("litestar_queues")
 LITESTAR_SECURITY_INSTALLED: OptionalDependencyFlag = dependency_flag("litestar_security")
-
-_PACKAGE_EXTRAS: dict[str, tuple[str, str]] = {
-    "aiohttp": ("aiohttp", "aiohttp"),
-    "aiosmtplib": ("aiosmtplib", "smtp"),
-    "botocore": ("botocore", "ses"),
-    "dishka": ("dishka", "dishka"),
-    "google.auth": ("google-auth", "google"),
-    "httpx2": ("httpx2", "httpx2"),
-    "litestar_queues": ("litestar-queues", "queues"),
-    "litestar_security": ("litestar-security", "security"),
-}
 
 
 def import_optional(module_name: str) -> ModuleType | None:
@@ -105,8 +85,10 @@ def import_optional(module_name: str) -> ModuleType | None:
         return None
     try:
         return import_module(module_name)
-    except ImportError:
-        return None
+    except ModuleNotFoundError as exc:
+        if _is_missing_target(exc, module_name):
+            return None
+        raise
 
 
 def require_dependency(module_name: str) -> ModuleType:
@@ -124,26 +106,8 @@ def require_dependency(module_name: str) -> ModuleType:
     loaded = import_optional(module_name)
     if loaded is not None:
         return loaded
-    package_name, extra_name = _PACKAGE_EXTRAS.get(module_name, (module_name, module_name))
+    package_name, extra_name = OPTIONAL_DEPENDENCIES.get(module_name, (module_name, module_name))
     raise MissingDependencyError(package=package_name, install_package=extra_name)
-
-
-class _FallbackDishkaProvider:
-    """Fallback shim when ``dishka`` is not installed."""
-
-    __slots__ = ()
-
-    def __init__(self, *_args: Any, **_kwargs: Any) -> None:
-        ensure_dishka()
-
-
-class _FallbackDishkaScope:
-    """Fallback scope sentinel shim when ``dishka`` is not installed."""
-
-    __slots__ = ()
-
-    APP: Any = "APP"
-    REQUEST: Any = "REQUEST"
 
 
 @dataclass(slots=True)
@@ -168,11 +132,9 @@ class _FallbackNotificationCommand:
         ensure_litestar_security()
 
 
-def _fallback_queue_task(*_args: Any, **_kwargs: Any) -> "Callable[[Any], Any]":
+def _fallback_queue_task(*_args: Any, **_kwargs: Any) -> NoReturn:
     """Fallback decorator shim when ``litestar-queues`` is not installed."""
-    ensure_litestar_queues()
-    msg = "litestar-queues is required"
-    raise MissingDependencyError(package="litestar-queues", install_package="queues") from RuntimeError(msg)
+    raise MissingDependencyError(package="litestar-queues", install_package="queues")
 
 
 def _fallback_get_current_task_context() -> None:
@@ -181,8 +143,6 @@ def _fallback_get_current_task_context() -> None:
 
 
 _LAZY_ATTRS: dict[str, tuple[str, str, Any]] = {
-    "DishkaProvider": ("dishka", "Provider", _FallbackDishkaProvider),
-    "DishkaScope": ("dishka", "Scope", _FallbackDishkaScope),
     "NotificationCommand": ("litestar_security.accounts", "NotificationCommand", _FallbackNotificationCommand),
     "QueueNonRetryableError": ("litestar_queues", "NonRetryableError", _FallbackQueueNonRetryableError),
     "QueueRetryBackoff": ("litestar_queues", "RetryBackoff", _FallbackQueueRetryBackoff),
@@ -213,6 +173,16 @@ def __getattr__(name: str) -> Any:
         return fallback
     try:
         module = import_module(module_name)
-    except ImportError:
-        return fallback
+    except ModuleNotFoundError as exc:
+        if _is_missing_target(exc, module_name):
+            return fallback
+        raise
     return getattr(module, attr_name)
+
+
+def _is_missing_target(exc: ModuleNotFoundError, module_name: str) -> bool:
+    """Return whether ``exc`` reports ``module_name`` or a parent package as missing."""
+    missing = exc.name
+    if not missing:
+        return False
+    return missing == module_name or module_name.startswith(f"{missing}.")

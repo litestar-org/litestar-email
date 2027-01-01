@@ -9,15 +9,25 @@ from litestar_email.exceptions import MissingDependencyError
 from litestar_email.utils.dependencies import module_available
 
 __all__ = (
+    "OPTIONAL_DEPENDENCIES",
     "ensure_aiohttp",
     "ensure_aiosmtplib",
     "ensure_botocore",
-    "ensure_dishka",
     "ensure_google_auth",
     "ensure_httpx2",
     "ensure_litestar_queues",
     "ensure_litestar_security",
 )
+
+OPTIONAL_DEPENDENCIES: dict[str, tuple[str, str]] = {
+    "aiohttp": ("aiohttp", "aiohttp"),
+    "aiosmtplib": ("aiosmtplib", "smtp"),
+    "botocore": ("botocore", "ses"),
+    "google.auth": ("google-auth", "google"),
+    "httpx2": ("httpx2", "httpx2"),
+    "litestar_queues": ("litestar-queues", "queues"),
+    "litestar_security": ("litestar-security", "security"),
+}
 
 
 def ensure_httpx2() -> None:
@@ -32,43 +42,34 @@ def ensure_aiohttp() -> None:
 
 def ensure_aiosmtplib() -> None:
     """Ensure ``aiosmtplib`` is available for the SMTP backend."""
-    _require_dependency("aiosmtplib", install_package="smtp")
+    _require_dependency("aiosmtplib")
 
 
 def ensure_botocore() -> None:
     """Ensure ``botocore`` is available for the Amazon SES backend."""
-    _require_dependency("botocore", install_package="ses")
+    _require_dependency("botocore")
 
 
 def ensure_google_auth() -> None:
     """Ensure ``google-auth`` is available for Google Application Default Credentials."""
-    _require_dependency("google.auth", package_name="google-auth", install_package="google")
-
-
-def ensure_dishka() -> None:
-    """Ensure ``dishka`` is available for the Dishka DI extension."""
-    _require_dependency("dishka")
+    _require_dependency("google.auth")
 
 
 def ensure_litestar_queues() -> None:
     """Ensure ``litestar-queues`` is available for the queues extension."""
-    _require_dependency("litestar_queues", package_name="litestar-queues", install_package="queues")
+    _require_dependency("litestar_queues")
 
 
 def ensure_litestar_security() -> None:
     """Ensure ``litestar-security`` is available for the security extension."""
-    _require_dependency("litestar_security", package_name="litestar-security", install_package="security")
+    _require_dependency("litestar_security")
 
 
-def _require_dependency(
-    module_name: str, *, package_name: str | None = None, install_package: str | None = None
-) -> None:
+def _require_dependency(module_name: str) -> None:
     """Raise ``MissingDependencyError`` when an optional dependency is absent.
 
     Args:
         module_name: Dotted module name to check.
-        package_name: Distribution name shown in the error message.
-        install_package: Extra name suggested in ``pip install litestar-email[<extra>]``.
 
     Raises:
         MissingDependencyError: If ``module_name`` cannot be located.
@@ -76,6 +77,5 @@ def _require_dependency(
     if module_available(module_name):
         return
 
-    package = package_name or module_name
-    install = install_package or package
+    package, install = OPTIONAL_DEPENDENCIES.get(module_name, (module_name, module_name))
     raise MissingDependencyError(package=package, install_package=install)

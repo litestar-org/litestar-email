@@ -79,10 +79,9 @@ class MailgunBackend(_HTTPAPIBackend):
         if message.body:
             data["text"] = message.body
 
-        for content, mimetype in message.alternatives:
-            if mimetype == "text/html":
-                data["html"] = content
-                break
+        html_body = self._get_html_alternative(message)
+        if html_body is not None:
+            data["html"] = html_body
 
         if message.cc:
             data["cc"] = ",".join(message.cc)

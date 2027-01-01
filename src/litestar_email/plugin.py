@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, cast
 
 from litestar.plugins import InitPlugin
 
@@ -57,6 +57,12 @@ class EmailPlugin(InitPlugin):
                     )
                 )
                 return {"status": "sent"}
+
+        On Litestar 3.0+, ``TypeDependency[EmailService]`` resolves
+        to the same handler-scoped instance as the named key. When
+        registering multiple ``EmailPlugin`` instances, set distinct
+        ``email_service_dependency_key`` and
+        ``email_service_state_key`` values on each ``EmailConfig``.
 
         Standalone usage with context manager::
 
@@ -153,9 +159,9 @@ class EmailPlugin(InitPlugin):
     def on_app_init(self, app_config: "AppConfig") -> "AppConfig":
         """Handle application initialization.
 
-        This method is called during Litestar application initialization.
-        Registers the EmailService dependency, signature namespace entries, and
-        app state helpers for use in handlers and event listeners.
+        Registers the named ``EmailService`` dependency (plus a delegating typed
+        provider on Litestar 3), signature namespace entries, and app state
+        without overwriting entries supplied by the caller or earlier plugins.
 
         Args:
             app_config: The Litestar application configuration.
@@ -163,7 +169,20 @@ class EmailPlugin(InitPlugin):
         Returns:
             The updated application configuration.
         """
-        app_config.dependencies.update(self._config.dependencies)
-        app_config.signature_namespace.update(self._config.signature_namespace)
-        app_config.state.update({self._config.email_service_state_key: self._config})
+        from litestar_email._compat import build_typed_service_provider, resolve_dependency_scope
+        from litestar_email.service import EmailService
+
+        scope = resolve_dependency_scope(app_config)
+        dependencies = cast("dict[Any, Any]", app_config.dependencies)
+        for key, provider in self._config.build_dependencies(scope=scope).items():
+            dependencies.setdefault(key, provider)
+        typed_provider = build_typed_service_provider(
+            named_key=self._config.email_service_dependency_key, target_type=EmailService, scope=scope
+        )
+        if typed_provider is not None:
+            dependencies.setdefault(EmailService, typed_provider)
+        for name, symbol in self._config.signature_namespace.items():
+            app_config.signature_namespace.setdefault(name, symbol)
+        if self._config.email_service_state_key not in app_config.state:
+            app_config.state[self._config.email_service_state_key] = self._config
         return app_config

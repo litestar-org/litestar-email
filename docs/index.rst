@@ -64,7 +64,7 @@ Use a single async :class:`~litestar_email.service.EmailService` API across loca
       :link: usage/extensions
       :link-type: doc
 
-      Add Dishka DI providers, ``litestar-queues`` tasks with retry backoff, and ``litestar-security`` notification dispatch without bloating base installs.
+      Connect external DI containers, ``litestar-queues`` tasks with retry backoff, and ``litestar-security`` notification dispatch without bloating base installs.
 
     .. grid-item-card:: :octicon:`beaker` First-Class Testing
       :link: usage/testing

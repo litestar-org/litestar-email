@@ -1,16 +1,16 @@
 """Configuration dataclasses and managed service provider for litestar-email."""
 
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
+
+from litestar_email.service import EmailService
 
 if TYPE_CHECKING:
     from litestar.datastructures import State
 
     from litestar_email.backends.base import BaseEmailBackend
-    from litestar_email.service import EmailService
     from litestar_email.transports.base import HTTPTransport
 
 __all__ = (
@@ -51,12 +51,10 @@ class AsyncServiceProvider:
             config: The email configuration.
         """
         self._config = config
-        self._service: "EmailService | None" = None
+        self._service: EmailService | None = None
 
-    async def __aenter__(self) -> "EmailService":
+    async def __aenter__(self) -> EmailService:
         """Enter the async context and return a managed :class:`EmailService`."""
-        from litestar_email.service import EmailService
-
         self._service = EmailService(self._config)
         await self._service.__aenter__()
         return self._service
@@ -71,7 +69,7 @@ class AsyncServiceProvider:
             finally:
                 self._service = None
 
-    async def __aiter__(self) -> AsyncIterator["EmailService"]:
+    async def __aiter__(self) -> AsyncIterator[EmailService]:
         """Yield a single managed :class:`EmailService`."""
         service = await self.__aenter__()
         try:
@@ -215,7 +213,6 @@ class EmailConfig:
         """Forward-reference symbols registered on the Litestar app."""
         from litestar_email.backends.base import BaseEmailBackend
         from litestar_email.message import EmailMessage, EmailMultiAlternatives
-        from litestar_email.service import EmailService
         from litestar_email.templates import TemplateRenderer
 
         return {
@@ -237,11 +234,23 @@ class EmailConfig:
     @property
     def dependencies(self) -> dict[str, Any]:
         """Litestar dependency providers using an async generator."""
-        from litestar.di import Provide
+        return self.build_dependencies()
 
-        return {self.email_service_dependency_key: Provide(self._provide_service_dependency)}
+    def build_dependencies(self, *, scope: str = "handler") -> dict[str, Any]:
+        """Return named Litestar dependency providers for ``scope``.
 
-    def get_service(self, state: "State | None" = None) -> "EmailService":
+        Args:
+            scope: Lifetime scope used when registering a Litestar 3 ``Provider``.
+
+        Returns:
+            Mapping from ``email_service_dependency_key`` to its provider.
+        """
+        from litestar_email._compat import build_service_provider
+
+        key = self.email_service_dependency_key
+        return {key: build_service_provider(self._provide_service_dependency, key=key, scope=scope)}
+
+    def get_service(self, state: "State | None" = None) -> EmailService:
         """Return an :class:`EmailService` instance for this configuration.
 
         Args:
@@ -251,8 +260,6 @@ class EmailConfig:
         Returns:
             An :class:`EmailService` instance.
         """
-        from litestar_email.service import EmailService
-
         if state is not None and self.email_service_state_key in state:
             cached = state[self.email_service_state_key]
             if isinstance(cached, EmailService):
@@ -279,11 +286,7 @@ class EmailConfig:
         """Return an :class:`AsyncServiceProvider` context manager for :class:`EmailService`."""
         return AsyncServiceProvider(self)
 
-    async def _provide_service_dependency(self) -> AsyncIterator["EmailService"]:
-        """Yield a request-scoped :class:`EmailService` for Litestar DI."""
-        stack = AsyncExitStack()
-        mailer = await stack.enter_async_context(self.provide_service())
-        try:
+    async def _provide_service_dependency(self) -> AsyncIterator[EmailService]:
+        """Yield a handler-scoped :class:`EmailService` for Litestar DI."""
+        async with self.provide_service() as mailer:
             yield mailer
-        finally:
-            await stack.aclose()

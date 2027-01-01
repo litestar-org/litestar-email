@@ -1,9 +1,7 @@
 """Amazon SES email backend using the SES API v2 with SigV4 signing."""
 
+import asyncio
 import base64
-from email.generator import BytesGenerator
-from email.policy import SMTP as SMTP_POLICY
-from io import BytesIO
 from typing import TYPE_CHECKING, Any, ClassVar
 
 import msgspec
@@ -78,8 +76,8 @@ class SESBackend(_HTTPAPIBackend):
         """Build, SigV4-sign, and transmit an Amazon SES v2 outbound email request."""
         transport = self._require_transport()
         _, _, from_formatted = self._resolve_from(message)
-        has_html = any(mimetype == "text/html" for _, mimetype in message.alternatives)
-        if not message.body and not has_html:
+        html_body = self._get_html_alternative(message)
+        if not message.body and html_body is None:
             msg = "Amazon SES requires either a text body or an HTML alternative"
             raise EmailDeliveryError(msg)
 
@@ -89,7 +87,7 @@ class SESBackend(_HTTPAPIBackend):
         if message.bcc:
             destination["BccAddresses"] = message.bcc
 
-        content_section = self._build_content_section(message)
+        content_section = self._build_content_section(message, html_body)
         payload: dict[str, Any] = {
             "FromEmailAddress": from_formatted,
             "Destination": destination,
@@ -106,28 +104,26 @@ class SESBackend(_HTTPAPIBackend):
         url = f"{base_url}/v2/email/outbound-emails"
         body = msgspec.json.encode(payload)
 
-        headers = dict(self._sign_request(url, body))
+        if self._config.aws_access_key_id and self._config.aws_secret_access_key:
+            headers = self._sign_request(url, body)
+        else:
+            headers = await asyncio.to_thread(self._sign_request, url, body)
         headers.setdefault("Content-Type", "application/json")
 
         response = await transport.post(url, content=body, headers=headers)
         await self._raise_for_status(response)
 
-    def _build_content_section(self, message: "EmailMessage") -> dict[str, Any]:
+    def _build_content_section(self, message: "EmailMessage", html_body: str | None) -> dict[str, Any]:
         """Build either ``Raw`` (MIME) or ``Simple`` SES v2 ``Content`` payload."""
         if message.attachments or message.headers:
-            mime_msg = self._build_mime_message(message, include_bcc=False)
-            buffer = BytesIO()
-            BytesGenerator(buffer, policy=SMTP_POLICY).flatten(mime_msg)
-            raw_b64 = base64.b64encode(buffer.getvalue()).decode("ascii")
+            raw_b64 = base64.b64encode(self._build_mime_bytes(message, include_bcc=False)).decode("ascii")
             return {"Raw": {"Data": raw_b64}}
 
         body_section: dict[str, Any] = {}
         if message.body:
             body_section["Text"] = {"Data": message.body}
-        for content, mimetype in message.alternatives:
-            if mimetype == "text/html":
-                body_section["Html"] = {"Data": content}
-                break
+        if html_body is not None:
+            body_section["Html"] = {"Data": html_body}
         return {"Simple": {"Subject": {"Data": message.subject}, "Body": body_section}}
 
     def _sign_request(self, url: str, body: bytes) -> dict[str, str]:

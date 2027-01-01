@@ -76,7 +76,7 @@ class HTTPTransport(Protocol):
     Example:
         Using a transport with JSON API::
 
-            transport = get_transport("httpx")
+            transport = get_transport("httpx2")
             await transport.open(
                 headers={"Authorization": "Bearer token"}, timeout=30.0
             )
@@ -89,7 +89,7 @@ class HTTPTransport(Protocol):
 
         Using a transport with form-data API::
 
-            transport = get_transport("httpx")
+            transport = get_transport("httpx2")
             await transport.open(
                 auth=("api", "key-xxx"),
                 base_url="https://api.mailgun.net",

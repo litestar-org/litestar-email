@@ -44,12 +44,11 @@ pip install "litestar-email[ses,httpx2]"
 pip install "litestar-email[google,httpx2]"
 
 # Optional integrations
-pip install "litestar-email[dishka]"
 pip install "litestar-email[queues]"
 pip install "litestar-email[security]"
 ```
 
-Requires Python `3.11`–`3.15` and Litestar `>=2.24.0`.
+Requires Python `3.11`–`3.15` and Litestar `>=2.25.0`.
 
 ## Usage
 
@@ -98,7 +97,7 @@ If `message.from_email` is omitted, the service uses `config.from_email` and `co
 
 ### Dependency Injection
 
-The plugin registers an async-generator `mailer` dependency for handlers and controller methods:
+The plugin registers a handler-scoped `mailer` dependency on both Litestar `2.25+` and Litestar `3.0` (`NamedDependency[EmailService]`), and adds a matching typed binding on Litestar `3.0+` (`TypeDependency[EmailService]`):
 
 ```python
 from litestar import get
@@ -113,6 +112,8 @@ async def send_welcome(email: FromPath[str], mailer: NamedDependency[EmailServic
     )
     return {"status": "sent"}
 ```
+
+On Litestar `3.0+`, you can also inject `mailer: TypeDependency[EmailService]`; both markers share one `EmailService` instance and honor overrides on the configured dependency key. When registering multiple `EmailPlugin` instances, give each `EmailConfig` unique `email_service_dependency_key` and `email_service_state_key` values.
 
 Inside a request or `async with config.provide_service()`, the backend connection opens lazily on the first non-empty send, is reused for subsequent sends in that scope, and closes on exit.
 
@@ -148,9 +149,10 @@ message = renderer.render_message(
 
 `EmailMessage.to_dict()` and `EmailMessage.from_dict()` produce JSON-safe payloads (with base64-encoded binary attachments) suitable for workers and outbox tables. Optional subpackages live under `litestar_email.extensions`:
 
-- `litestar_email.extensions.dishka` (`[dishka]`): `EmailProvider` for `Scope.APP` config/renderer and `Scope.REQUEST` `EmailService`.
 - `litestar_email.extensions.queues` (`[queues]`): `create_send_email_task()` and `enqueue_email()` with exponential retry backoff and `EmailAuthenticationError` mapped to `NonRetryableError`.
 - `litestar_email.extensions.security` (`[security]`): `SecurityEmailDispatcher` adapting `NotificationCommand` to `TemplateRenderer` + `EmailService` or an async `enqueue` hook.
+
+To wire `EmailConfig.provide_service()` into an external DI container, see the extensions guide.
 
 ## Available Backends
 
@@ -185,7 +187,7 @@ def test_sends_welcome_email() -> None:
 ```bash
 make install    # Install dependencies
 make test       # Run tests
-make lint       # Run prek, mypy, pyright, slotscheck, and zizmor
+make lint       # Run prek, mypy, zuban, slotscheck, and zizmor
 make docs       # Build Sphinx documentation
 make check-all  # Run lint and test suite
 ```

@@ -1,11 +1,15 @@
 """Abstract base classes for email backends and shared HTTP API delivery."""
 
 import inspect
+import logging
 import math
 from abc import ABC, abstractmethod
 from datetime import UTC, datetime
+from email.generator import BytesGenerator
 from email.message import EmailMessage as StdEmailMessage
+from email.policy import SMTP as SMTP_POLICY
 from email.utils import formataddr, parseaddr, parsedate_to_datetime
+from io import BytesIO
 from typing import TYPE_CHECKING, Any, ClassVar, Self
 
 from litestar_email.exceptions import EmailAuthenticationError, EmailDeliveryError, EmailRateLimitError
@@ -18,6 +22,8 @@ if TYPE_CHECKING:
     from litestar_email.transports.base import HTTPResponse, HTTPTransport
 
 __all__ = ("BaseEmailBackend",)
+
+logger = logging.getLogger(__name__)
 
 _HTTP_BAD_REQUEST = 400
 _HTTP_AUTH_ERROR_STATUSES = frozenset({401, 403})
@@ -123,7 +129,7 @@ class BaseEmailBackend(ABC):
         for content, mimetype in message.alternatives:
             if mimetype == "text/html":
                 mime_msg.add_alternative(content, subtype="html")
-            elif mimetype.startswith("text/") and "/" in mimetype:
+            elif mimetype.startswith("text/"):
                 mime_msg.add_alternative(content, subtype=mimetype.split("/", 1)[1])
 
         for filename, attach_content, mimetype in message.attachments:
@@ -134,6 +140,13 @@ class BaseEmailBackend(ABC):
             mime_msg.add_attachment(attach_content, maintype=maintype, subtype=subtype, filename=filename)
 
         return mime_msg
+
+    def _build_mime_bytes(self, message: "EmailMessage", *, include_bcc: bool = True) -> bytes:
+        """Serialize ``message`` to RFC 5322 bytes using ``email.policy.SMTP``."""
+        mime_msg = self._build_mime_message(message, include_bcc=include_bcc)
+        buffer = BytesIO()
+        BytesGenerator(buffer, policy=SMTP_POLICY).flatten(mime_msg)
+        return buffer.getvalue()
 
     @staticmethod
     def _parse_retry_after(value: str | None) -> int | None:
@@ -156,7 +169,7 @@ class BaseEmailBackend(ABC):
             pass
         try:
             return max(0, math.ceil(float(stripped)))
-        except ValueError:
+        except (ValueError, OverflowError):
             pass
         try:
             retry_at = parsedate_to_datetime(stripped)
@@ -202,7 +215,10 @@ class _HTTPAPIBackend(BaseEmailBackend):
         super().__init__(
             fail_silently=fail_silently, default_from_email=default_from_email, default_from_name=default_from_name
         )
-        self._ensure_http_transport(http_transport)
+        if http_transport == "httpx2":
+            ensure_httpx2()
+        elif http_transport == "aiohttp":
+            ensure_aiohttp()
         self._transport: "HTTPTransport | None" = None
 
     async def open(self) -> bool:
@@ -226,6 +242,7 @@ class _HTTPAPIBackend(BaseEmailBackend):
             except Exception:
                 if not self.fail_silently:
                     raise
+                logger.debug("Failed to close %s HTTP transport", self._provider_name, exc_info=True)
             finally:
                 self._transport = None
 
@@ -246,10 +263,12 @@ class _HTTPAPIBackend(BaseEmailBackend):
                 except EmailDeliveryError:
                     if not self.fail_silently:
                         raise
+                    logger.warning("Suppressed delivery error via %s", self._provider_name, exc_info=True)
                 except Exception as exc:
                     if not self.fail_silently:
                         msg = f"Failed to send email to {message.to} via {self._provider_name}"
                         raise EmailDeliveryError(msg) from exc
+                    logger.warning("Suppressed unexpected send error via %s", self._provider_name, exc_info=True)
             return num_sent
         finally:
             if new_connection:
@@ -289,9 +308,6 @@ class _HTTPAPIBackend(BaseEmailBackend):
             raise EmailDeliveryError(msg)
 
     @staticmethod
-    def _ensure_http_transport(http_transport: "str | type[HTTPTransport]") -> None:
-        """Fail fast when a named optional HTTP transport extra is absent."""
-        if http_transport == "httpx2":
-            ensure_httpx2()
-        elif http_transport == "aiohttp":
-            ensure_aiohttp()
+    def _get_html_alternative(message: "EmailMessage") -> str | None:
+        """Return the first ``text/html`` alternative body, or ``None`` when absent."""
+        return next((content for content, mimetype in message.alternatives if mimetype == "text/html"), None)

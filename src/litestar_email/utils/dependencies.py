@@ -37,7 +37,7 @@ def module_available(module_name: str) -> bool:
 
     try:
         is_available = find_spec(module_name) is not None
-    except ModuleNotFoundError:
+    except (ModuleNotFoundError, ValueError):
         is_available = False
 
     _dependency_cache[module_name] = is_available

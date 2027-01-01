@@ -1,6 +1,46 @@
 Changelog
 =========
 
+0.6.0 (Unreleased)
+------------------
+
+Breaking Changes
+^^^^^^^^^^^^^^^^
+
+- Remove the optional ``litestar_email.extensions.dishka`` subpackage (``EmailProvider``), the ``[dishka]`` extra, and Dishka typing/loader helpers (``ensure_dishka``, ``DISHKA_INSTALLED``, ``DishkaProvider``, ``DishkaScope``). See :doc:`usage/extensions` for container-agnostic external DI wiring with :meth:`EmailConfig.provide_service() <litestar_email.config.EmailConfig.provide_service>`.
+- :meth:`SMTPBackend.open() <litestar_email.backends.smtp.SMTPBackend.open>` and :meth:`SMTPBackend.send_messages() <litestar_email.backends.smtp.SMTPBackend.send_messages>` now raise :class:`~litestar_email.exceptions.EmailAuthenticationError` even when ``fail_silently=True``, matching HTTP API backends.
+- :class:`~litestar_email.backends.gmail.GmailBackend` now treats ``access_token=""`` as an explicit empty static token and raises :class:`~litestar_email.exceptions.EmailAuthenticationError` instead of falling through to Google ADC.
+- Switch :class:`~litestar_email.backends.file.FileBackend` and :class:`~litestar_email.backends.gmail.GmailBackend` from ``anyio.to_thread.run_sync`` to ``asyncio.to_thread``, dropping the runtime ``anyio`` dependency.
+
+Added
+^^^^^
+
+- Dual-version Litestar 2 and 3 DI registration in ``litestar_email._compat`` (feature-checked via ``getattr``/``hasattr``), using ``Provide`` on Litestar 2 and ``Provider`` on Litestar 3 with both a named dependency and a delegating ``TypeDependency[EmailService]`` binding (`#53 <https://github.com/litestar-org/litestar-email/issues/53>`_, `#64 <https://github.com/litestar-org/litestar-email/issues/64>`_).
+- :meth:`EmailConfig.build_dependencies() <litestar_email.config.EmailConfig.build_dependencies>` to construct dependency mappings for a resolved scope.
+- :meth:`TemplateRenderer.is_cached() <litestar_email.templates.TemplateRenderer.is_cached>` and :meth:`TemplateRenderer.preload() <litestar_email.templates.TemplateRenderer.preload>` for checking and warming cached templates before rendering.
+- CI coverage for Litestar ``main`` (with ``-W error::litestar.exceptions.LitestarDeprecationWarning``) and a bare-install wheel smoke test building a Litestar app without CLI or optional extra packages.
+
+Changed
+^^^^^^^
+
+- Raise the minimum ``litestar`` dependency from ``>=2.24.0`` to ``>=2.25.0``.
+- Remove ``allow-direct-references`` from ``[tool.hatch.metadata]`` and narrow the ``tests`` dependency group to ``litestar`` plus ``httpx>=0.29``.
+- Replace single-context-manager ``AsyncExitStack`` usage in ``EmailConfig._provide_service_dependency`` with ``async with``.
+- Consolidate duplicate MIME byte serialization, ``text/html`` alternative lookup, and the ``OPTIONAL_DEPENDENCIES`` map across backends and ``litestar_email.utils.module_loader``.
+- Replace ``pyright`` with ``zuban`` alongside ``mypy``, enable ``disallow_any_generics = true``, set coverage ``fail_under = 90``, drop the ``PGH003`` Ruff ignore, and ban ``from __future__ import annotations`` with Ruff ``TID251`` instead of ``tools/no_future_annotations.py``.
+- Bump GitHub Actions pins (``actions/upload-pages-artifact`` to ``v5.0.1``, ``codecov/codecov-action`` to ``v7.2.0``, ``amannn/action-semantic-pull-request`` to ``v6.1.5``) and group Dependabot updates weekly with a 7-day cooldown.
+
+Fixed
+^^^^^
+
+- Import :class:`~litestar_email.service.EmailService` at runtime in ``litestar_email.config`` and unquote DI provider annotations so applications injecting ``EmailService`` start cleanly on Litestar 3.0 (`#64 <https://github.com/litestar-org/litestar-email/issues/64>`_).
+- Preserve caller-registered ``dependencies``, ``signature_namespace``, and ``state`` entries in :meth:`EmailPlugin.on_app_init() <litestar_email.plugin.EmailPlugin.on_app_init>` instead of overwriting them (`#53 <https://github.com/litestar-org/litestar-email/issues/53>`_).
+- Offload default-chain SigV4 signing in :class:`~litestar_email.backends.ses.SESBackend` and uncached template reads in :meth:`SecurityEmailDispatcher.dispatch() <litestar_email.extensions.security.dispatcher.SecurityEmailDispatcher.dispatch>` via ``asyncio.to_thread``.
+- Log suppressed exceptions across console, file, SMTP, and HTTP API backends (without logging message bodies or credentials).
+- Handle non-finite ``Retry-After`` values (``inf``, ``-inf``, ``nan``) in ``BaseEmailBackend._parse_retry_after``.
+- Require ``google-auth[requests]>=2.22.0`` in the ``[google]`` extra so :class:`~litestar_email.backends.gmail.GmailBackend` ADC token refresh includes the ``requests`` transport without relying on transitive test or docs packages.
+- Narrow optional-import fallbacks in ``litestar_email._typing`` to ``ModuleNotFoundError`` matching the requested module or parent package, and catch ``ValueError`` in ``module_available()``.
+
 0.5.1 (2026-12-08)
 ------------------
 

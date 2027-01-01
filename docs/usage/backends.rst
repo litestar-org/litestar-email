@@ -103,7 +103,7 @@ For Google Workspace SMTP Relay with IP allowlisting or SMTP authentication, pas
         from_email="noreply@yourdomain.com",
     )
 
-For OAuth2 SMTP servers (such as Gmail ``smtp.gmail.com:587`` or Microsoft 365), supply a synchronous or asynchronous ``oauth2_token_provider``:
+For OAuth2 SMTP servers (such as Gmail ``smtp.gmail.com:587`` or Microsoft 365), supply a synchronous or asynchronous ``oauth2_token_provider``. Synchronous callables run on the event loop and must stay non-blocking:
 
 .. code-block:: python
 
@@ -153,8 +153,8 @@ Gmail REST API Backend
 
 :class:`~litestar_email.backends.gmail.GmailBackend` sends RFC 5322 MIME messages over HTTPS via the Gmail REST API v1 (or creates drafts when ``create_draft=True``). It resolves OAuth2 bearer tokens in order:
 
-1. Static ``access_token`` (no ``google-auth`` required).
-2. Sync or async ``token_provider`` callable (no ``google-auth`` required).
+1. Static ``access_token`` (no ``google-auth`` required). Passing ``""`` raises :class:`~litestar_email.exceptions.EmailAuthenticationError` instead of falling through to ADC.
+2. Sync or async ``token_provider`` callable (no ``google-auth`` required). Synchronous ``TokenProvider`` callables execute on the event loop and must not perform blocking I/O; use an ``async def`` provider for network or disk calls.
 3. Google Application Default Credentials via ``google-auth`` (install ``litestar-email[google]``), with optional Workspace domain-wide delegation via ``delegated_user``.
 
 .. code-block:: bash
@@ -254,16 +254,16 @@ Amazon SES Backend
 Error Handling
 --------------
 
-HTTP API backends map responses consistently:
+Backends map authentication, throttling, and delivery errors consistently:
 
-- ``429`` raises :class:`~litestar_email.exceptions.EmailRateLimitError` with ``retry_after`` parsed from integer seconds, float seconds, or RFC 9110 HTTP-date headers.
-- ``401`` and ``403`` raise :class:`~litestar_email.exceptions.EmailAuthenticationError` (always propagated, even when ``fail_silently=True``).
-- Other ``4xx`` and ``5xx`` statuses raise :class:`~litestar_email.exceptions.EmailDeliveryError` (suppressed when ``fail_silently=True``).
+- ``429`` raises :class:`~litestar_email.exceptions.EmailRateLimitError` with ``retry_after`` parsed from integer seconds, float seconds, or RFC 9110 HTTP-date headers (non-finite values such as ``inf`` and ``nan`` return ``None``).
+- HTTP ``401``/``403`` responses and SMTP authentication failures in :meth:`SMTPBackend.open() <litestar_email.backends.smtp.SMTPBackend.open>` and :meth:`SMTPBackend.send_messages() <litestar_email.backends.smtp.SMTPBackend.send_messages>` raise :class:`~litestar_email.exceptions.EmailAuthenticationError` even when ``fail_silently=True``.
+- Other ``4xx`` and ``5xx`` statuses raise :class:`~litestar_email.exceptions.EmailDeliveryError` (logged and suppressed when ``fail_silently=True``).
 - Transport timeouts and I/O failures raise :class:`~litestar_email.exceptions.EmailConnectionError`.
 
 .. code-block:: python
 
-    import anyio
+    import asyncio
     from litestar_email.exceptions import (
         EmailAuthenticationError,
         EmailConnectionError,
@@ -274,7 +274,7 @@ HTTP API backends map responses consistently:
     try:
         await mailer.send_message(message)
     except EmailRateLimitError as exc:
-        await anyio.sleep(exc.retry_after or 60)
+        await asyncio.sleep(exc.retry_after or 60)
     except EmailAuthenticationError:
         raise
     except EmailConnectionError as exc:

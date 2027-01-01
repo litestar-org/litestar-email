@@ -1,5 +1,6 @@
 """Adapter dispatching ``litestar_security.accounts.NotificationCommand`` via email."""
 
+import asyncio
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -122,6 +123,8 @@ class SecurityEmailDispatcher:
         Raises:
             RuntimeError: If neither ``enqueue`` nor a ``mailer`` instance was supplied.
         """
+        if not self._renderer.is_cached(notification.template):
+            await asyncio.to_thread(self._renderer.preload, notification.template)
         message = self.build_message(notification, extra_context=extra_context)
         if self._enqueue is not None:
             return await self._enqueue(message)

@@ -1,10 +1,11 @@
 """Tests for API-based email backends (Resend, SendGrid, Mailgun)."""
 
 import json
+import logging
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 from urllib.parse import unquote
 
 import httpx2
@@ -43,7 +44,19 @@ def _mock_transport(handler: Any) -> type[Httpx2Transport]:
 
 @pytest.mark.parametrize(
     ("raw_header", "expected"),
-    [(None, None), ("", None), ("   ", None), ("60", 60), ("0", 0), ("-5", 0), ("2.3", 3), ("invalid-date", None)],
+    [
+        (None, None),
+        ("", None),
+        ("   ", None),
+        ("60", 60),
+        ("0", 0),
+        ("-5", 0),
+        ("2.3", 3),
+        ("inf", None),
+        ("-inf", None),
+        ("nan", None),
+        ("invalid-date", None),
+    ],
 )
 def test_parse_retry_after_values(raw_header: str | None, expected: int | None) -> None:
     """Test Retry-After header parsing for numeric, empty, negative, float, and invalid values."""
@@ -484,3 +497,33 @@ def test_get_backend_with_smtp_config() -> None:
     assert isinstance(backend, SMTPBackend)
     assert backend._config.host == "mail.example.com"
     assert backend._config.port == 587
+
+
+async def test_http_api_backend_logs_suppressed_close_and_send_errors(caplog: pytest.LogCaptureFixture) -> None:
+    """Test _HTTPAPIBackend logs suppressed close errors at debug and send errors at warning without bodies."""
+    backend = ResendBackend(config=ResendConfig(api_key="re_xxx"), fail_silently=True)
+    mock_transport = AsyncMock()
+    mock_transport.close = AsyncMock(side_effect=OSError("close failed"))
+    backend._transport = mock_transport
+
+    with caplog.at_level(logging.DEBUG, logger="litestar_email.backends.base"):
+        await backend.close()
+    transport_after: Any = backend._transport
+    assert transport_after is None
+    assert [r.levelno for r in caplog.records] == [logging.DEBUG]
+    assert caplog.records[0].exc_info is not None
+
+    caplog.clear()
+    failing_transport = AsyncMock()
+    failing_transport.post = AsyncMock(side_effect=[EmailDeliveryError("bad"), RuntimeError("boom")])
+    backend._transport = failing_transport
+    messages = [
+        EmailMessage(subject="s1", body="secret-api-1", to=["a@example.com"]),
+        EmailMessage(subject="s2", body="secret-api-2", to=["b@example.com"]),
+    ]
+    with caplog.at_level(logging.WARNING, logger="litestar_email.backends.base"):
+        assert await backend.send_messages(messages) == 0
+    assert [r.levelno for r in caplog.records] == [logging.WARNING, logging.WARNING]
+    assert all(r.exc_info is not None for r in caplog.records)
+    assert "secret-api-1" not in caplog.text
+    assert "secret-api-2" not in caplog.text
