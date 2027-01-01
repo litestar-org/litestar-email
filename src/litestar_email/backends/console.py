@@ -1,5 +1,6 @@
 """Console email backend and shared plain-text message rendering."""
 
+import logging
 import sys
 from typing import TYPE_CHECKING, TextIO
 
@@ -10,6 +11,8 @@ if TYPE_CHECKING:
     from litestar_email.message import EmailMessage
 
 __all__ = ("ConsoleBackend", "render_text_message")
+
+logger = logging.getLogger(__name__)
 
 
 def render_text_message(message: "EmailMessage", *, from_formatted: str, stream: TextIO) -> None:
@@ -99,6 +102,7 @@ class ConsoleBackend(BaseEmailBackend):
                 if not self.fail_silently:
                     msg = "Failed to write email to console stream"
                     raise EmailDeliveryError(msg) from exc
+                logger.warning("Failed to write email to console stream", exc_info=True)
         return sent
 
     def _write_message(self, message: "EmailMessage") -> None:

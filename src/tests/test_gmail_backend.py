@@ -3,6 +3,7 @@
 import base64
 import email
 import json
+import threading
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -99,6 +100,16 @@ async def test_gmail_backend_empty_token_provider_raises_auth_error() -> None:
             await backend.send_messages([EmailMessage(subject="s", body="b", to=["r@example.com"])])
 
 
+async def test_gmail_backend_empty_static_access_token_raises_auth_error() -> None:
+    """Test explicit empty static access_token raises EmailAuthenticationError instead of using ADC."""
+    config = GmailConfig(access_token="", http_transport=_mock_transport_factory(lambda _req: httpx2.Response(200)))
+    with patch("google.auth.default") as default_mock:
+        async with GmailBackend(config=config) as backend:
+            with pytest.raises(EmailAuthenticationError, match="Gmail access_token must not be empty"):
+                await backend.send_messages([EmailMessage(subject="s", body="b", to=["r@example.com"])])
+    default_mock.assert_not_called()
+
+
 def test_gmail_backend_requires_google_auth_for_adc(monkeypatch: pytest.MonkeyPatch) -> None:
     """Test GmailBackend requires google-auth only when no access_token or token_provider is supplied."""
     monkeypatch.setattr(dependencies, "_dependency_cache", {"google.auth": False, "httpx2": True})
@@ -121,7 +132,11 @@ async def test_gmail_backend_adc_with_delegated_user() -> None:
     delegated_creds.valid = False
     delegated_creds.token = None
 
+    loop_tid = threading.get_ident()
+    refresh_tids: list[int] = []
+
     def _refresh(_req: Any) -> None:
+        refresh_tids.append(threading.get_ident())
         delegated_creds.valid = True
         delegated_creds.token = "test-oauth-delegated"
 
@@ -140,6 +155,8 @@ async def test_gmail_backend_adc_with_delegated_user() -> None:
     default_mock.assert_called_once()
     root_creds.with_subject.assert_called_once_with("delegate@example.com")
     assert captured["auth"] == "Bearer test-oauth-delegated"
+    assert len(refresh_tids) == 1
+    assert refresh_tids[0] != loop_tid
 
 
 @pytest.mark.parametrize("status_code", [401, 403])

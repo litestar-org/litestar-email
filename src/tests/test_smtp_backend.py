@@ -1,7 +1,9 @@
 """Tests for SMTP email backend."""
 
 import base64
+import logging
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import aiosmtplib
@@ -72,6 +74,7 @@ async def test_smtp_backend_close_when_not_connected() -> None:
     backend = SMTPBackend()
     backend._connection = None
     await backend.close()
+    assert backend._connection is None
 
 
 async def test_smtp_backend_send_empty_list() -> None:
@@ -90,7 +93,7 @@ async def test_smtp_backend_send_message_not_connected() -> None:
 
 
 async def test_smtp_backend_builds_message_correctly() -> None:
-    """Test _build_message creates proper RFC 5322 EmailMessage."""
+    """Test _build_mime_message creates proper RFC 5322 EmailMessage."""
     backend = SMTPBackend()
     message = EmailMessage(
         subject="Test Subject",
@@ -105,7 +108,7 @@ async def test_smtp_backend_builds_message_correctly() -> None:
     message.attach_alternative("<p>HTML body</p>", "text/html")
     message.attach("file.txt", b"content", "text/plain")
 
-    result = backend._build_message(message)
+    result = backend._build_mime_message(message)
 
     assert result["Subject"] == "Test Subject"
     assert result["From"] == "sender@example.com"
@@ -121,7 +124,7 @@ async def test_smtp_backend_uses_default_from() -> None:
     backend = SMTPBackend(default_from_email="noreply@example.com", default_from_name="Litestar")
     message = EmailMessage(subject="Test Subject", body="Body", to=["recipient@example.com"])
 
-    result = backend._build_message(message)
+    result = backend._build_mime_message(message)
     assert result["From"] == "Litestar <noreply@example.com>"
 
 
@@ -137,8 +140,8 @@ async def test_smtp_backend_with_mock_connection() -> None:
     mock_smtp.send_message.assert_called_once()
 
 
-async def test_smtp_backend_connection_error_silent_and_short_circuits_send() -> None:
-    """Test connection error is suppressed when fail_silently=True and send_messages returns 0."""
+async def test_smtp_backend_connection_error_silent_and_short_circuits_send(caplog: pytest.LogCaptureFixture) -> None:
+    """Test connection error is logged and suppressed when fail_silently=True and send_messages returns 0."""
     config = SMTPConfig(host="invalid.host", port=9999)
     backend = SMTPBackend(config=config, fail_silently=True)
 
@@ -148,14 +151,19 @@ async def test_smtp_backend_connection_error_silent_and_short_circuits_send() ->
         mock_smtp.connect = AsyncMock(side_effect=aiosmtplib.SMTPConnectError("Connection failed"))
         mock_smtp_class.return_value = mock_smtp
 
-        result = await backend.open()
-        assert result is False
-        assert backend._connection is None
-        mock_smtp.close.assert_called_once()
+        with caplog.at_level(logging.WARNING, logger="litestar_email.backends.smtp"):
+            result = await backend.open()
+            assert result is False
+            assert backend._connection is None
+            mock_smtp.close.assert_called_once()
 
-        sent = await backend.send_messages([EmailMessage(subject="s", body="b", to=["u@example.com"])])
-        assert sent == 0
-        mock_smtp.send_message.assert_not_called()
+            sent = await backend.send_messages([EmailMessage(subject="s", body="secret-smtp", to=["u@example.com"])])
+            assert sent == 0
+            mock_smtp.send_message.assert_not_called()
+
+    assert len(caplog.records) == 2
+    assert all(record.exc_info is not None for record in caplog.records)
+    assert "secret-smtp" not in caplog.text
 
 
 async def test_smtp_backend_connection_error_raises() -> None:
@@ -295,15 +303,20 @@ async def test_smtp_backend_close_with_connection() -> None:
     assert backend._connection is None
 
 
-async def test_smtp_backend_close_error_silent() -> None:
-    """Test close() suppresses errors when fail_silently=True."""
+async def test_smtp_backend_close_error_silent(caplog: pytest.LogCaptureFixture) -> None:
+    """Test close() logs at debug and suppresses errors when fail_silently=True."""
     backend = SMTPBackend(fail_silently=True)
     mock_connection = AsyncMock()
     mock_connection.quit = AsyncMock(side_effect=Exception("Quit failed"))
     backend._connection = mock_connection
 
-    await backend.close()
-    assert backend._connection is None
+    with caplog.at_level(logging.DEBUG, logger="litestar_email.backends.smtp"):
+        await backend.close()
+    connection_after: Any = backend._connection
+    assert connection_after is None
+    assert len(caplog.records) == 1
+    assert caplog.records[0].levelno == logging.DEBUG
+    assert caplog.records[0].exc_info is not None
 
 
 async def test_smtp_backend_send_messages_with_connection_management() -> None:
@@ -414,3 +427,64 @@ async def test_smtp_backend_no_tls_no_ssl() -> None:
             hostname="localhost", port=25, timeout=30, use_tls=False, start_tls=False, validate_certs=True
         )
         mock_smtp.starttls.assert_not_called()
+
+
+@pytest.mark.parametrize("via_send", [False, True])
+async def test_smtp_backend_auth_error_propagates_when_fail_silently(via_send: bool) -> None:
+    """Test EmailAuthenticationError propagates from open() and send_messages() even when fail_silently=True."""
+    config = SMTPConfig(host="localhost", port=587, username="user", password="wrong")
+    backend = SMTPBackend(config=config, fail_silently=True)
+
+    with patch("aiosmtplib.SMTP") as mock_smtp_class:
+        mock_smtp = AsyncMock()
+        mock_smtp.close = MagicMock()
+        mock_smtp.connect = AsyncMock()
+        mock_smtp.login = AsyncMock(side_effect=aiosmtplib.SMTPAuthenticationError(535, "Auth failed"))
+        mock_smtp_class.return_value = mock_smtp
+
+        with pytest.raises(EmailAuthenticationError, match="authentication failed"):
+            if via_send:
+                await backend.send_messages([EmailMessage(subject="s", body="b", to=["u@example.com"])])
+            else:
+                await backend.open()
+        mock_smtp.close.assert_called_once()
+        assert backend._connection is None
+
+
+async def test_smtp_backend_send_reraises_auth_error_when_fail_silently() -> None:
+    """Test EmailAuthenticationError raised during per-message send propagates when fail_silently=True."""
+    backend = SMTPBackend(fail_silently=True)
+    mock_connection = AsyncMock()
+    mock_connection.send_message = AsyncMock(side_effect=EmailAuthenticationError("token expired"))
+    backend._connection = mock_connection
+
+    with pytest.raises(EmailAuthenticationError, match="token expired"):
+        await backend.send_messages([EmailMessage(subject="s", body="b", to=["u@example.com"])])
+
+
+async def test_smtp_backend_logs_silent_send_and_abort_errors(caplog: pytest.LogCaptureFixture) -> None:
+    """Test silent unexpected open/send errors and abort close failures emit log records."""
+    backend = SMTPBackend(config=SMTPConfig(host="smtp.example.com", port=587, use_tls=True), fail_silently=True)
+    with patch("aiosmtplib.SMTP") as mock_smtp_class:
+        mock_smtp = AsyncMock()
+        mock_smtp.connect = AsyncMock()
+        mock_smtp.starttls = AsyncMock(side_effect=RuntimeError("tls boom"))
+        mock_smtp.close = MagicMock(side_effect=OSError("close boom"))
+        mock_smtp_class.return_value = mock_smtp
+
+        with caplog.at_level(logging.DEBUG, logger="litestar_email.backends.smtp"):
+            assert await backend.open() is False
+
+    levels = [record.levelno for record in caplog.records]
+    assert logging.DEBUG in levels
+    assert logging.WARNING in levels
+
+    caplog.clear()
+    mock_conn = AsyncMock()
+    mock_conn.send_message = AsyncMock(side_effect=RuntimeError("send boom"))
+    backend._connection = mock_conn
+    with caplog.at_level(logging.WARNING, logger="litestar_email.backends.smtp"):
+        assert await backend.send_messages([EmailMessage(subject="s", body="secret-body", to=["u@example.com"])]) == 0
+    assert len(caplog.records) == 1
+    assert caplog.records[0].exc_info is not None
+    assert "secret-body" not in caplog.text

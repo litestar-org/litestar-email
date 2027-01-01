@@ -91,10 +91,9 @@ class SendGridBackend(_HTTPAPIBackend):
         content: list[dict[str, str]] = []
         if message.body:
             content.append({"type": "text/plain", "value": message.body})
-        for alt_content, mimetype in message.alternatives:
-            if mimetype == "text/html":
-                content.append({"type": "text/html", "value": alt_content})
-                break
+        html_body = self._get_html_alternative(message)
+        if html_body is not None:
+            content.append({"type": "text/html", "value": html_body})
         if content:
             payload["content"] = content
 

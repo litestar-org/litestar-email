@@ -21,7 +21,7 @@ classifiers = [
   "Topic :: Software Development :: Libraries :: Python Modules",
   "Typing :: Typed",
 ]
-dependencies = ["litestar>=2.24.0"]
+dependencies = ["litestar>=2.25.0", "msgspec>=0.19.0"]
 description = "Email plugin for Litestar"
 keywords = ["email", "gmail", "litestar", "mailgun", "resend", "sendgrid", "ses", "smtp"]
 license = { text = "MIT" }
@@ -45,14 +45,12 @@ all = [
   "aiohttp>=3.9.0",
   "aiosmtplib>=3.0.0",
   "botocore>=1.31.0",
-  "dishka>=1.10.1,<2",
-  "google-auth>=2.0.0",
+  "google-auth[requests]>=2.22.0",
   "httpx2>=2.13.1",
   "litestar-queues>=0.16.0",
   "litestar-security>=0.10.0",
 ]
-dishka = ["dishka>=1.10.1,<2"]
-google = ["google-auth>=2.0.0"]
+google = ["google-auth[requests]>=2.22.0"]
 httpx2 = ["httpx2>=2.13.1"]
 queues = ["litestar-queues>=0.16.0"]
 security = ["litestar-security>=0.10.0"]
@@ -87,9 +85,6 @@ exclude = [
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/litestar_email"]
-
-[tool.hatch.metadata]
-allow-direct-references = true
 
 [tool.bumpversion]
 allow_dirty = true
@@ -162,10 +157,10 @@ lint = [
   "codespell",
   "mypy",
   "prek",
-  "pyright",
   "ruff",
   "slotscheck",
   "zizmor>=1.23.1",
+  "zuban>=0.11.0",
 ]
 tests = [
   "aiohttp>=3.9.0",
@@ -174,10 +169,10 @@ tests = [
   "anyio",
   "botocore>=1.31.0",
   "coverage[toml]",
-  "dishka>=1.10.1,<2",
-  "google-auth>=2.0.0",
+  "google-auth[requests]>=2.22.0",
+  "httpx>=0.29",
   "httpx2>=2.13.1",
-  "litestar[standard,attrs,pydantic]",
+  "litestar",
   "litestar-queues>=0.16.0",
   "litestar-security>=0.10.0",
   "pytest",
@@ -214,6 +209,7 @@ exclude_lines = [
   'class .*\bProtocol\):',
   '@(abc\.)?abstractmethod',
 ]
+fail_under = 90
 show_missing = true
 skip_covered = true
 
@@ -238,6 +234,7 @@ litestar = false
 litestar-email = false
 litestar-queues = false
 litestar-security = false
+zuban = false
 
 #########
 # Ruff  #
@@ -310,7 +307,6 @@ ignore = [
   "FIX002",
   "ISC001",
   "PERF203",
-  "PGH003",
   "PLC0415",
   "PLC2701",
   "PLR0913",
@@ -336,9 +332,13 @@ split-on-trailing-comma = false
 [tool.ruff.lint.flake8-tidy-imports]
 ban-relative-imports = "all"
 
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"__future__.annotations".msg = "Do not use postponed annotations; quote TYPE_CHECKING-only handler annotations and import DI provider types at runtime."
+
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401", "D104", "E402"]
 "docs/**/*.*" = ["A001", "D", "INP001", "S", "TC"]
+"src/litestar_email/config.py" = ["ASYNC119"]
 "src/litestar_email/transports/*.py" = ["ASYNC109"]
 "src/tests/**/*" = [
   "ANN001",
@@ -374,7 +374,7 @@ strict-imports = false
 # Mypy #
 ########
 [tool.mypy]
-disallow_any_generics = false
+disallow_any_generics = true
 disallow_untyped_decorators = true
 implicit_reexport = false
 mypy_path = "src"
@@ -389,6 +389,10 @@ warn_unused_configs = true
 warn_unused_ignores = true
 
 [[tool.mypy.overrides]]
+disallow_untyped_calls = false
+module = ["litestar_email.backends.ses"]
+
+[[tool.mypy.overrides]]
 ignore_missing_imports = true
 module = ["botocore.*", "google.auth.*"]
 
@@ -397,13 +401,3 @@ module = ["botocore.*", "google.auth.*"]
 #############
 [tool.codespell]
 skip = "uv.lock,docs/_build"
-
-###########
-# Pyright #
-###########
-[tool.pyright]
-include = ["src/litestar_email"]
-pythonVersion = "3.11"
-reportAssignmentType = "warning"
-reportOptionalMemberAccess = "warning"
-typeCheckingMode = "standard"

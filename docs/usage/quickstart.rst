@@ -1,7 +1,7 @@
 Quickstart
 ==========
 
-This guide walks through installing ``litestar-email`` (Python 3.11+) and sending your first email.
+This guide walks through installing ``litestar-email`` (Python 3.11+, Litestar ``>=2.25.0``) and sending your first email.
 
 Installation
 ------------
@@ -50,9 +50,7 @@ Install optional extras for the transports, backends, and integrations you use:
 +--------------+--------------------------------------+--------------------------------------------------+
 | ``ses``      | ``botocore>=1.31.0``                 | Amazon SES API v2 with SigV4 signing             |
 +--------------+--------------------------------------+--------------------------------------------------+
-| ``google``   | ``google-auth>=2.0.0``               | Google ADC and Workspace delegation for Gmail    |
-+--------------+--------------------------------------+--------------------------------------------------+
-| ``dishka``   | ``dishka>=1.10.1,<2``                | Optional Dishka DI provider                      |
+| ``google``   | ``google-auth[requests]>=2.22.0``    | Google ADC and Workspace delegation for Gmail    |
 +--------------+--------------------------------------+--------------------------------------------------+
 | ``queues``   | ``litestar-queues>=0.16.0``          | Optional ``litestar-queues`` task helpers        |
 +--------------+--------------------------------------+--------------------------------------------------+
@@ -151,7 +149,7 @@ Use :class:`~litestar_email.message.EmailMultiAlternatives` for multipart plain-
 Dependency Injection
 --------------------
 
-The plugin registers an async-generator ``mailer`` dependency for route handlers and controller methods:
+The plugin registers a handler-scoped async-generator ``mailer`` dependency for route handlers and controller methods on Litestar ``2.25+`` and ``3.0``:
 
 .. code-block:: python
 
@@ -171,9 +169,25 @@ The plugin registers an async-generator ``mailer`` dependency for route handlers
         )
         return {"status": "sent"}
 
-Requests that inject ``mailer`` without calling ``send_message()`` or ``send_messages()`` never open a network connection.
+On Litestar ``3.0+``, the plugin also registers a matching typed binding that delegates to the named provider:
 
-Override the dependency and state keys on :class:`~litestar_email.config.EmailConfig` with ``email_service_dependency_key`` and ``email_service_state_key``.
+.. code-block:: python
+
+    from litestar import get
+    from litestar.di import TypeDependency
+    from litestar.params import FromPath
+    from litestar_email import EmailMessage, EmailService
+
+    @get("/welcome/{email:str}")
+    async def send_welcome(email: FromPath[str], mailer: TypeDependency[EmailService]) -> dict[str, str]:
+        await mailer.send_message(
+            EmailMessage(subject="Welcome", body="Thanks for signing up.", to=[email])
+        )
+        return {"status": "sent"}
+
+Injecting both markers in one handler shares the same :class:`~litestar_email.service.EmailService` instance, and overriding ``email_service_dependency_key`` overrides both. Requests that inject ``mailer`` without calling ``send_message()`` or ``send_messages()`` never open a network connection.
+
+:class:`~litestar_email.plugin.EmailPlugin` preserves existing entries in ``app_config.dependencies``, ``app_config.signature_namespace``, and ``app_config.state``. When registering multiple plugin instances, give each :class:`~litestar_email.config.EmailConfig` distinct ``email_service_dependency_key`` and ``email_service_state_key`` values.
 
 Events and Listeners
 --------------------
@@ -231,5 +245,5 @@ Next Steps
 
 - :doc:`backends` — Configure local and production backends
 - :doc:`templates` — Render HTML templates with automatic plain-text fallback
-- :doc:`extensions` — Optional Dishka, ``litestar-queues``, and ``litestar-security`` integrations
+- :doc:`extensions` — External DI containers, ``litestar-queues``, and ``litestar-security`` integrations
 - :doc:`testing` — Test delivery with ``InMemoryBackend``, ``FileBackend``, Mailpit, and ``httpx2.MockTransport``

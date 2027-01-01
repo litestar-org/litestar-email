@@ -130,7 +130,7 @@ html_theme_options: dict[str, Any] = {
                 {
                     "title": "Extensions",
                     "url": "usage/extensions",
-                    "summary": "Optional Dishka, litestar-queues, and litestar-security helpers",
+                    "summary": "External DI containers, litestar-queues, and litestar-security helpers",
                 },
                 {
                     "title": "Testing",

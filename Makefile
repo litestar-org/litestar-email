@@ -183,14 +183,14 @@ mypy:                                               ## Run mypy
 	@uv run mypy
 	@echo "${OK} Mypy checks passed"
 
-.PHONY: pyright
-pyright:                                            ## Run pyright
-	@echo "${INFO} Running pyright..."
-	@uv run pyright
-	@echo "${OK} Pyright checks passed"
+.PHONY: zuban
+zuban:                                              ## Run zuban
+	@echo "${INFO} Running zuban..."
+	@uv run zuban check
+	@echo "${OK} Zuban checks passed"
 
 .PHONY: type-check
-type-check: mypy pyright                            ## Run all type checking
+type-check: mypy zuban                              ## Run all type checking
 
 # -----------------------------------------------------------------------------
 # Linting and Formatting

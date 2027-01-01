@@ -83,14 +83,11 @@ class EmailMessage:
         raw_attachments = data.get("attachments", [])
         attachments: list[tuple[str, bytes, str]] = []
         for item in raw_attachments:
-            if isinstance(item, dict):
-                raw_content = item["content"]
-                decoded = raw_content if isinstance(raw_content, bytes) else base64.b64decode(raw_content)
-                attachments.append((str(item["filename"]), decoded, str(item["mimetype"])))
-            else:
-                filename, raw_content, mimetype = item
-                decoded = raw_content if isinstance(raw_content, bytes) else base64.b64decode(raw_content)
-                attachments.append((str(filename), decoded, str(mimetype)))
+            filename, raw_content, mimetype = (
+                (item["filename"], item["content"], item["mimetype"]) if isinstance(item, dict) else item
+            )
+            decoded = raw_content if isinstance(raw_content, bytes) else base64.b64decode(raw_content)
+            attachments.append((str(filename), decoded, str(mimetype)))
 
         raw_alternatives = data.get("alternatives", [])
         alternatives: list[tuple[str, str]] = [
@@ -125,14 +122,14 @@ class EmailMultiAlternatives(EmailMessage):
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize including ``html_body``."""
-        payload = super(EmailMultiAlternatives, self).to_dict()
+        payload = super().to_dict()
         payload["html_body"] = self.html_body
         return payload
 
     @classmethod
     def from_dict(cls, data: "Mapping[str, Any]") -> Self:
         """Deserialize an :class:`EmailMultiAlternatives` without duplicating ``html_body``."""
-        instance = super(EmailMultiAlternatives, cls).from_dict(data)
+        instance = super().from_dict(data)
         html_body = data.get("html_body")
         if html_body is not None:
             instance.html_body = str(html_body)

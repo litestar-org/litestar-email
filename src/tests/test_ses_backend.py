@@ -3,6 +3,7 @@
 import base64
 import email
 import json
+import threading
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -25,13 +26,15 @@ pytestmark = pytest.mark.anyio
 class _DummyAuth:
     """Stand-in for botocore.auth.SigV4Auth that records the body it signs."""
 
-    __slots__ = ("captured_body",)
+    __slots__ = ("captured_body", "thread_id")
 
     def __init__(self) -> None:
         self.captured_body: bytes | None = None
+        self.thread_id: int | None = None
 
     def add_auth(self, request: Any) -> None:
         self.captured_body = request.data
+        self.thread_id = threading.get_ident()
         request.headers["Authorization"] = "AWS4-HMAC-SHA256 ..."
         request.headers["X-Amz-Date"] = "20260101T000000Z"
 
@@ -380,3 +383,44 @@ async def test_ses_send_empty_messages_returns_zero() -> None:
     config = SESConfig(region="us-east-1", aws_access_key_id="k", aws_secret_access_key="s")
     backend = SESBackend(config=config)
     assert await backend.send_messages([]) == 0
+
+
+@pytest.mark.parametrize(("use_static_keys", "expect_worker_thread"), [(False, True), (True, False)])
+async def test_ses_signing_thread_placement(use_static_keys: bool, expect_worker_thread: bool) -> None:
+    """Default credential chain signing runs on a worker thread; static keys stay on the loop thread."""
+    loop_tid = threading.get_ident()
+    auth = _DummyAuth()
+    cred_tids: list[int] = []
+    config = (
+        SESConfig(region="us-east-1", aws_access_key_id="k", aws_secret_access_key="s")
+        if use_static_keys
+        else SESConfig(region="us-east-1")
+    )
+    message = EmailMessage(to=["r@example.com"], subject="s", body="b", from_email="from@example.com")
+    mock_transport = AsyncMock()
+    mock_transport.post = AsyncMock(return_value=_build_mock_response(200))
+
+    fake_session = MagicMock()
+
+    def _get_credentials() -> MagicMock:
+        cred_tids.append(threading.get_ident())
+        return MagicMock()
+
+    fake_session.get_credentials = _get_credentials
+
+    with (
+        patch("litestar_email.transports.get_transport", return_value=mock_transport),
+        patch("botocore.auth.SigV4Auth", return_value=auth),
+        patch("botocore.awsrequest.AWSRequest", side_effect=_DummyRequest),
+        patch("botocore.credentials.Credentials"),
+        patch("botocore.session.get_session", return_value=fake_session),
+    ):
+        async with SESBackend(config=config) as backend:
+            await backend.send_messages([message])
+
+    assert auth.thread_id is not None
+    assert (auth.thread_id != loop_tid) is expect_worker_thread
+    if expect_worker_thread:
+        assert cred_tids == [auth.thread_id]
+    else:
+        assert cred_tids == []

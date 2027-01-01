@@ -1,5 +1,6 @@
 """Tests for backend registry, factory, console, and in-memory backends."""
 
+import logging
 from io import StringIO
 from pathlib import Path
 from typing import Any
@@ -115,18 +116,22 @@ async def test_console_backend_sends_to_stream() -> None:
     assert "Test body" in output
 
 
-async def test_console_backend_fail_silently_on_write_error() -> None:
-    """Test ConsoleBackend respects fail_silently when the output stream fails."""
+async def test_console_backend_fail_silently_on_write_error(caplog: pytest.LogCaptureFixture) -> None:
+    """Test ConsoleBackend logs and suppresses write failures when fail_silently=True."""
 
     class FailingStream(StringIO):
         def write(self, _text: str) -> int:
             msg = "stream write failed"
             raise OSError(msg)
 
-    message = EmailMessage(subject="Sub", body="Body", to=["recipient@example.com"])
+    message = EmailMessage(subject="Sub", body="sensitive-body-token", to=["recipient@example.com"])
 
     silent_backend = ConsoleBackend(stream=FailingStream(), fail_silently=True)
-    assert await silent_backend.send_messages([message]) == 0
+    with caplog.at_level(logging.WARNING, logger="litestar_email.backends.console"):
+        assert await silent_backend.send_messages([message]) == 0
+    assert len(caplog.records) == 1
+    assert caplog.records[0].exc_info is not None
+    assert "sensitive-body-token" not in caplog.text
 
     loud_backend = ConsoleBackend(stream=FailingStream(), fail_silently=False)
     with pytest.raises((OSError, EmailDeliveryError)):

@@ -125,6 +125,14 @@ class TemplateRenderer:
         """Clear cached template file contents."""
         self._cache.clear()
 
+    def is_cached(self, template_name: str) -> bool:
+        """Return whether ``template_name`` is already stored in the template cache."""
+        return self._resolve_filename(template_name) in self._cache
+
+    def preload(self, template_name: str) -> None:
+        """Load ``template_name`` into the template cache without rendering it."""
+        self._load_template(template_name)
+
     def render(self, template_name: str, context: "Mapping[str, Any] | None" = None) -> str:
         """Render a named template with HTML-escaped placeholder values.
 
@@ -141,9 +149,7 @@ class TemplateRenderer:
             KeyError: If ``strict=True`` and a placeholder is missing.
             ValueError: If a key listed in ``url_keys`` fails URL validation.
         """
-        merged: dict[str, Any] = dict(self._defaults)
-        if context:
-            merged.update(context)
+        merged: dict[str, Any] = {**self._defaults, **context} if context else dict(self._defaults)
 
         def replace_placeholder(match: re.Match[str]) -> str:
             key = match.group(1)
@@ -181,12 +187,9 @@ class TemplateRenderer:
         """
         html_body = self.render(template_name, context)
         recipients = [to] if isinstance(to, str) else list(to)
-        if reply_to is None:
-            resolved_reply_to: list[str] = []
-        elif isinstance(reply_to, str):
-            resolved_reply_to = [reply_to]
-        else:
-            resolved_reply_to = list(reply_to)
+        resolved_reply_to = (
+            [reply_to] if isinstance(reply_to, str) else (list(reply_to) if reply_to is not None else [])
+        )
 
         return EmailMultiAlternatives(
             subject=subject,
@@ -200,10 +203,14 @@ class TemplateRenderer:
             headers=dict(headers) if headers else {},
         )
 
+    def _resolve_filename(self, template_name: str) -> str:
+        """Resolve a template alias, stem, or filename to an ``.html`` filename."""
+        resolved = self._aliases.get(template_name, template_name)
+        return resolved if resolved.endswith(".html") else f"{resolved}.html"
+
     def _load_template(self, template_name: str) -> str:
         """Load and cache raw template text from disk."""
-        resolved = self._aliases.get(template_name, template_name)
-        filename = resolved if resolved.endswith(".html") else f"{resolved}.html"
+        filename = self._resolve_filename(template_name)
         if filename not in self._cache:
             template_path = self._template_dir / filename
             if not template_path.exists():
