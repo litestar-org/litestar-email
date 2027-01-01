@@ -64,10 +64,9 @@ class MailgunBackend(_HTTPAPIBackend):
 
     def _transport_open_args(self) -> tuple["str | type[HTTPTransport]", dict[str, Any]]:
         """Return HTTP transport configuration for Mailgun."""
-        base_url = MAILGUN_EU_URL if self._config.region == "eu" else MAILGUN_US_URL
         return (
             self._config.http_transport,
-            {"auth": ("api", self._config.api_key), "base_url": base_url, "timeout": float(self._config.timeout)},
+            {"auth": ("api", self._config.api_key), "timeout": float(self._config.timeout)},
         )
 
     async def _send_message(self, message: "EmailMessage") -> None:
@@ -99,5 +98,9 @@ class MailgunBackend(_HTTPAPIBackend):
                 ("attachment", (filename, content, mimetype)) for filename, content, mimetype in message.attachments
             ]
 
-        response = await transport.post(f"/v3/{self._config.domain}/messages", data=data, files=files)
+        if self._config.api_url:
+            base_url = self._config.api_url.rstrip("/")
+        else:
+            base_url = MAILGUN_EU_URL if self._config.region == "eu" else MAILGUN_US_URL
+        response = await transport.post(f"{base_url}/v3/{self._config.domain}/messages", data=data, files=files)
         await self._raise_for_status(response)

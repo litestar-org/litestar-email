@@ -18,6 +18,7 @@ Added
 - Dual-version Litestar 2 and 3 DI registration in ``litestar_email._compat`` (feature-checked via ``getattr``/``hasattr``), using ``Provide`` on Litestar 2 and ``Provider`` on Litestar 3 with both a named dependency and a delegating ``TypeDependency[EmailService]`` binding (`#53 <https://github.com/litestar-org/litestar-email/issues/53>`_, `#64 <https://github.com/litestar-org/litestar-email/issues/64>`_).
 - :meth:`EmailConfig.build_dependencies() <litestar_email.config.EmailConfig.build_dependencies>` to construct dependency mappings for a resolved scope.
 - :meth:`TemplateRenderer.is_cached() <litestar_email.templates.TemplateRenderer.is_cached>` and :meth:`TemplateRenderer.preload() <litestar_email.templates.TemplateRenderer.preload>` for checking and warming cached templates before rendering.
+- Optional ``api_url`` base URL override on :class:`~litestar_email.config.ResendConfig`, :class:`~litestar_email.config.SendGridConfig`, and :class:`~litestar_email.config.MailgunConfig` for custom endpoints or local email mocks.
 - CI coverage for Litestar ``main`` (with ``-W error::litestar.exceptions.LitestarDeprecationWarning``) and a bare-install wheel smoke test building a Litestar app without CLI or optional extra packages.
 
 Changed

@@ -122,31 +122,46 @@ class FileConfig:
 
 @dataclass(slots=True)
 class ResendConfig:
-    """Configuration for the Resend HTTP API email backend."""
+    """Configuration for the Resend HTTP API email backend.
+
+    Set ``api_url`` to route requests to a custom base URL (for example
+    ``http://localhost:8025``) instead of ``https://api.resend.com``.
+    """
 
     api_key: str = ""
     timeout: int = 30
     http_transport: "str | type[HTTPTransport]" = "httpx2"
+    api_url: str | None = None
 
 
 @dataclass(slots=True)
 class SendGridConfig:
-    """Configuration for the SendGrid v3 HTTP API email backend."""
+    """Configuration for the SendGrid v3 HTTP API email backend.
+
+    Set ``api_url`` to route requests to a custom base URL (for example
+    ``http://localhost:8025``) instead of ``https://api.sendgrid.com``.
+    """
 
     api_key: str = ""
     timeout: int = 30
     http_transport: "str | type[HTTPTransport]" = "httpx2"
+    api_url: str | None = None
 
 
 @dataclass(slots=True)
 class MailgunConfig:
-    """Configuration for the Mailgun HTTP API email backend."""
+    """Configuration for the Mailgun HTTP API email backend.
+
+    Set ``api_url`` to route requests to a custom base URL (for example
+    ``http://localhost:8025``), overriding ``region``.
+    """
 
     api_key: str = ""
     domain: str = ""
     region: str = "us"
     timeout: int = 30
     http_transport: "str | type[HTTPTransport]" = "httpx2"
+    api_url: str | None = None
 
 
 @dataclass(slots=True)

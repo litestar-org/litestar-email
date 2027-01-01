@@ -481,6 +481,78 @@ async def test_mailgun_backend_errors_and_fail_silently() -> None:
 
 
 @pytest.mark.parametrize(
+    ("backend_cls", "config_cls", "extra_kwargs", "api_url", "expected_url"),
+    [
+        (ResendBackend, ResendConfig, {"api_key": "re_xxx"}, None, RESEND_API_URL),
+        (ResendBackend, ResendConfig, {"api_key": "re_xxx"}, "", RESEND_API_URL),
+        (ResendBackend, ResendConfig, {"api_key": "re_xxx"}, "http://127.0.0.1:8025", "http://127.0.0.1:8025/emails"),
+        (
+            ResendBackend,
+            ResendConfig,
+            {"api_key": "re_xxx"},
+            "http://127.0.0.1:8025/proxy/",
+            "http://127.0.0.1:8025/proxy/emails",
+        ),
+        (SendGridBackend, SendGridConfig, {"api_key": "SG.xxx"}, None, SENDGRID_API_URL),
+        (SendGridBackend, SendGridConfig, {"api_key": "SG.xxx"}, "", SENDGRID_API_URL),
+        (
+            SendGridBackend,
+            SendGridConfig,
+            {"api_key": "SG.xxx"},
+            "http://127.0.0.1:8025",
+            "http://127.0.0.1:8025/v3/mail/send",
+        ),
+        (
+            SendGridBackend,
+            SendGridConfig,
+            {"api_key": "SG.xxx"},
+            "http://127.0.0.1:8025/proxy/",
+            "http://127.0.0.1:8025/proxy/v3/mail/send",
+        ),
+        (
+            MailgunBackend,
+            MailgunConfig,
+            {"api_key": "key-xxx", "domain": "mg.example.com", "region": "eu"},
+            None,
+            "https://api.eu.mailgun.net/v3/mg.example.com/messages",
+        ),
+        (
+            MailgunBackend,
+            MailgunConfig,
+            {"api_key": "key-xxx", "domain": "mg.example.com", "region": "eu"},
+            "http://127.0.0.1:8025",
+            "http://127.0.0.1:8025/v3/mg.example.com/messages",
+        ),
+        (
+            MailgunBackend,
+            MailgunConfig,
+            {"api_key": "key-xxx", "domain": "mg.example.com", "region": "eu"},
+            "http://127.0.0.1:8025/proxy/",
+            "http://127.0.0.1:8025/proxy/v3/mg.example.com/messages",
+        ),
+    ],
+)
+async def test_api_backends_custom_api_url(
+    backend_cls: type[Any], config_cls: type[Any], extra_kwargs: dict[str, Any], api_url: str | None, expected_url: str
+) -> None:
+    """Test Resend, SendGrid, and Mailgun honor custom api_url overrides and preserve path prefixes."""
+    captured: dict[str, str] = {}
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        captured["url"] = str(request.url)
+        return httpx2.Response(200, json={"id": "msg_123"})
+
+    config = config_cls(**extra_kwargs, api_url=api_url, http_transport=_mock_transport(handler))
+    assert (
+        await backend_cls(config=config).send_messages([
+            EmailMessage(subject="Test", body="Body", to=["t@example.com"])
+        ])
+        == 1
+    )
+    assert captured["url"] == expected_url
+
+
+@pytest.mark.parametrize(
     ("name", "expected_cls"),
     [("smtp", SMTPBackend), ("resend", ResendBackend), ("sendgrid", SendGridBackend), ("mailgun", MailgunBackend)],
 )

@@ -98,5 +98,6 @@ class ResendBackend(_HTTPAPIBackend):
                 attachments_payload.append(entry)
             payload["attachments"] = attachments_payload
 
-        response = await transport.post(RESEND_API_URL, json=payload)
+        url = f"{self._config.api_url.rstrip('/')}/emails" if self._config.api_url else RESEND_API_URL
+        response = await transport.post(url, json=payload)
         await self._raise_for_status(response)
