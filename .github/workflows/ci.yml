@@ -247,5 +247,5 @@ jobs:
       - name: Run test suite against litestar@main
         run: |
           uv venv --python 3.14 /tmp/litestar-email-main-test
-          uv pip install --python /tmp/litestar-email-main-test/bin/python --prerelease=if-necessary ".[aiohttp,google,httpx2,ses,smtp]" "litestar[testing] @ git+https://github.com/litestar-org/litestar.git@main" "httpx>=0.29,<1" pytest anyio aioresponses pytest-mock pytest-timeout pytest-xdist
+          uv pip install --python /tmp/litestar-email-main-test/bin/python --prerelease=if-necessary ".[aiohttp,google,httpx2,queues,ses,smtp]" "litestar[testing] @ git+https://github.com/litestar-org/litestar.git@main" "httpx>=0.29,<1" pytest anyio aioresponses pytest-mock pytest-timeout pytest-xdist svcs
           /tmp/litestar-email-main-test/bin/pytest src/tests -W error::litestar.exceptions.LitestarDeprecationWarning

@@ -52,9 +52,9 @@ Install optional extras for the transports, backends, and integrations you use:
 +--------------+--------------------------------------+--------------------------------------------------+
 | ``google``   | ``google-auth[requests]>=2.22.0``    | Google ADC and Workspace delegation for Gmail    |
 +--------------+--------------------------------------+--------------------------------------------------+
-| ``queues``   | ``litestar-queues>=0.16.0``          | Optional ``litestar-queues`` task helpers        |
+| ``queues``   | ``litestar-queues>=0.21.0``          | Optional ``litestar-queues`` task helpers        |
 +--------------+--------------------------------------+--------------------------------------------------+
-| ``security`` | ``litestar-security>=0.10.0``        | Optional ``litestar-security`` dispatcher        |
+| ``security`` | ``litestar-security>=0.13.0``        | Optional ``litestar-security`` dispatcher        |
 +--------------+--------------------------------------+--------------------------------------------------+
 | ``all``      | All optional extras above            | Full development / multi-provider install        |
 +--------------+--------------------------------------+--------------------------------------------------+

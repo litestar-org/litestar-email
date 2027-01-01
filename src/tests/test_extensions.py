@@ -10,8 +10,19 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from litestar import Litestar, Request, get
+from litestar.middleware import ASGIMiddleware
+from litestar.testing import TestClient
 
-from litestar_email import EmailConfig, EmailMessage, EmailMultiAlternatives, EmailService, TemplateRenderer, _typing
+from litestar_email import (
+    EmailConfig,
+    EmailMessage,
+    EmailMultiAlternatives,
+    EmailPlugin,
+    EmailService,
+    TemplateRenderer,
+    _typing,
+)
 from litestar_email.backends import InMemoryBackend
 from litestar_email.exceptions import EmailAuthenticationError, MissingDependencyError
 from litestar_email.extensions.queues import create_send_email_task, enqueue_email
@@ -144,6 +155,75 @@ def test_source_and_docs_have_no_dishka_references() -> None:
     assert offenders == []
 
 
+def test_external_di_container_with_svcs(tmp_path: Path) -> None:
+    """Test wiring EmailConfig, TemplateRenderer, and EmailService into an svcs container on Litestar."""
+    svcs = pytest.importorskip("svcs")
+    InMemoryBackend.clear()
+    (tmp_path / "welcome.html").write_text("<p>Hi {{NAME}}</p>", encoding="utf-8")
+    renderer = TemplateRenderer(tmp_path)
+    captured_services: list[EmailService] = []
+    registry_closed = False
+
+    async def _provide_mailer(svcs_container: Any) -> AsyncGenerator[EmailService, None]:
+        email_config: EmailConfig = svcs_container.get(EmailConfig)
+        async with email_config.provide_service() as mailer:
+            captured_services.append(mailer)
+            yield mailer
+
+    @asynccontextmanager
+    async def _container_lifespan(litestar_app: Litestar) -> AsyncGenerator[None, None]:
+        nonlocal registry_closed
+        registry = svcs.Registry()
+        registry.register_value(EmailConfig, litestar_app.plugins.get(EmailPlugin).config)
+        registry.register_value(TemplateRenderer, renderer)
+        registry.register_factory(EmailService, _provide_mailer)
+        litestar_app.state.external_di_registry = registry
+        try:
+            yield
+        finally:
+            await registry.aclose()
+            registry_closed = True
+
+    class _ContainerScopeMiddleware(ASGIMiddleware):
+        async def handle(self, scope: Any, receive: Any, send: Any, next_app: Any) -> None:
+            registry = scope["app"].state.external_di_registry
+            async with svcs.Container(registry) as container:
+                scope.setdefault("state", {})["external_container"] = container
+                await next_app(scope, receive, send)
+
+    @get("/svcs-send")
+    async def send_via_container(request: Request[Any, Any, Any]) -> dict[str, Any]:
+        container = request.state.external_container
+        mailer: EmailService = await container.aget(EmailService)
+        tmpl: TemplateRenderer = container.get(TemplateRenderer)
+        opened_before = mailer._backend is not None
+        message = tmpl.render_message("welcome", to="user@example.com", subject="Hi", context={"NAME": "Ada"})
+        sent = await mailer.send_message(message)
+        return {"sent": sent, "opened_before": opened_before, "opened_after": mailer._backend is not None}
+
+    app = Litestar(
+        route_handlers=[send_via_container],
+        plugins=[EmailPlugin(config=EmailConfig(backend="memory", from_email="noreply@example.com"))],
+        lifespan=[_container_lifespan],
+        middleware=[_ContainerScopeMiddleware()],
+    )
+    with TestClient(app) as client:
+        response = client.get("/svcs-send")
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {"sent": 1, "opened_before": False, "opened_after": True}
+    assert len(captured_services) == 1
+    assert captured_services[0]._backend is None
+    assert len(InMemoryBackend.outbox) == 1
+    assert registry_closed is True
+
+
+def test_fallback_queue_retry_backoff_includes_jitter() -> None:
+    """Test fallback RetryBackoff shim matches litestar-queues jitter parameter."""
+    backoff = _typing._FallbackQueueRetryBackoff(initial_delay=1.0, multiplier=2.0, max_delay=10.0, jitter=0.5)
+    assert backoff.jitter == 0.5
+
+
 async def test_queues_extension_create_task_and_enqueue() -> None:
     """Test create_send_email_task delivers messages and enqueue_email passes serialized dict."""
     pytest.importorskip("litestar_queues")
@@ -154,6 +234,7 @@ async def test_queues_extension_create_task_and_enqueue() -> None:
     assert email_task.name == "test.email.send.ok"
     assert email_task.queue == "emails"
     assert email_task.retries == 2
+    assert email_task.non_retryable == (EmailAuthenticationError,)
 
     message = EmailMultiAlternatives(
         subject="Queued",

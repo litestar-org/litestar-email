@@ -47,13 +47,13 @@ all = [
   "botocore>=1.31.0",
   "google-auth[requests]>=2.22.0",
   "httpx2>=2.13.1",
-  "litestar-queues>=0.16.0",
-  "litestar-security>=0.10.0",
+  "litestar-queues>=0.21.0",
+  "litestar-security>=0.13.0",
 ]
 google = ["google-auth[requests]>=2.22.0"]
 httpx2 = ["httpx2>=2.13.1"]
-queues = ["litestar-queues>=0.16.0"]
-security = ["litestar-security>=0.10.0"]
+queues = ["litestar-queues>=0.21.0"]
+security = ["litestar-security>=0.13.0"]
 ses = ["botocore>=1.31.0"]
 smtp = ["aiosmtplib>=3.0.0"]
 
@@ -173,14 +173,15 @@ tests = [
   "httpx>=0.29",
   "httpx2>=2.13.1",
   "litestar",
-  "litestar-queues>=0.16.0",
-  "litestar-security>=0.10.0",
+  "litestar-queues>=0.21.0",
+  "litestar-security>=0.13.0",
   "pytest",
   "pytest-cov",
   "pytest-mock",
   "pytest-sugar",
   "pytest-timeout",
   "pytest-xdist",
+  "svcs>=24.1.0",
 ]
 
 ###########

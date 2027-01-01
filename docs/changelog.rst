@@ -23,7 +23,7 @@ Added
 Changed
 ^^^^^^^
 
-- Raise the minimum ``litestar`` dependency from ``>=2.24.0`` to ``>=2.25.0``.
+- Raise the minimum ``litestar`` dependency from ``>=2.24.0`` to ``>=2.25.0``, ``litestar-queues`` to ``>=0.21.0`` (enabling ``[queues]`` in the Litestar ``main`` CI job, declaring ``non_retryable=(EmailAuthenticationError,)`` on :func:`~litestar_email.extensions.queues.create_send_email_task`, and adding ``jitter`` to ``_FallbackQueueRetryBackoff``), and ``litestar-security`` to ``>=0.13.0``.
 - Remove ``allow-direct-references`` from ``[tool.hatch.metadata]`` and narrow the ``tests`` dependency group to ``litestar`` plus ``httpx>=0.29``.
 - Replace single-context-manager ``AsyncExitStack`` usage in ``EmailConfig._provide_service_dependency`` with ``async with``.
 - Consolidate duplicate MIME byte serialization, ``text/html`` alternative lookup, and the ``OPTIONAL_DEPENDENCIES`` map across backends and ``litestar_email.utils.module_loader``.
