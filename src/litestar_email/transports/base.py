@@ -130,7 +130,6 @@ class HTTPTransport(Protocol):
             auth: HTTP Basic Auth credentials as (username, password).
                 Used by Mailgun for API key authentication.
             base_url: Base URL to prepend to all request URLs.
-                Used by Mailgun for regional endpoint selection.
         """
         ...
 

@@ -25,7 +25,7 @@ __all__ = ("BaseEmailBackend",)
 
 logger = logging.getLogger(__name__)
 
-_HTTP_BAD_REQUEST = 400
+_HTTP_SUCCESS_STATUSES = range(200, 300)
 _HTTP_AUTH_ERROR_STATUSES = frozenset({401, 403})
 _HTTP_TOO_MANY_REQUESTS = 429
 
@@ -294,7 +294,7 @@ class _HTTPAPIBackend(BaseEmailBackend):
         return self._transport
 
     async def _raise_for_status(self, response: "HTTPResponse") -> None:
-        """Raise typed email exceptions for HTTP ``4xx`` and ``5xx`` responses."""
+        """Raise typed email exceptions for any response outside HTTP ``2xx``."""
         status = response.status_code
         if status == _HTTP_TOO_MANY_REQUESTS:
             retry_seconds = self._parse_retry_after(response.get_header("Retry-After"))
@@ -304,7 +304,7 @@ class _HTTPAPIBackend(BaseEmailBackend):
             error_detail = await response.text()
             msg = f"{self._provider_name} authentication failed: {error_detail}"
             raise EmailAuthenticationError(msg)
-        if status >= _HTTP_BAD_REQUEST:
+        if status not in _HTTP_SUCCESS_STATUSES:
             error_detail = await response.text()
             msg = f"{self._provider_name} API error: {status} - {error_detail}"
             raise EmailDeliveryError(msg)
