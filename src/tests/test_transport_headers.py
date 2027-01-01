@@ -3,10 +3,12 @@
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import httpx2
 import pytest
 
 from litestar_email.transports.aiohttp import AiohttpTransport
+from litestar_email.transports.httpx import HttpxTransport
 from litestar_email.transports.httpx2 import Httpx2Transport
 
 pytestmark = pytest.mark.anyio
@@ -20,15 +22,16 @@ def _make_async_cm(response: MagicMock) -> MagicMock:
     return cm
 
 
-async def test_httpx2_transport_post_with_custom_headers() -> None:
-    """Test ``Httpx2Transport.post`` forwards per-request headers."""
+@pytest.mark.parametrize(("client_mod", "transport_cls"), [(httpx, HttpxTransport), (httpx2, Httpx2Transport)])
+async def test_httpx_transport_post_with_custom_headers(client_mod: Any, transport_cls: type[Any]) -> None:
+    """Test httpx-family transport ``post`` forwards per-request headers."""
     captured: dict[str, Any] = {}
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
+    def handler(request: Any) -> Any:
         captured["headers"] = dict(request.headers)
-        return httpx2.Response(200, text="OK")
+        return client_mod.Response(200, text="OK")
 
-    transport = Httpx2Transport(transport=httpx2.MockTransport(handler))
+    transport = transport_cls(transport=client_mod.MockTransport(handler))
     await transport.open(headers={"X-Default": "default-value"})
     try:
         response = await transport.post(

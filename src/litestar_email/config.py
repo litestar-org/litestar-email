@@ -130,7 +130,7 @@ class ResendConfig:
 
     api_key: str = ""
     timeout: int = 30
-    http_transport: "str | type[HTTPTransport]" = "httpx2"
+    http_transport: "str | type[HTTPTransport]" = "httpx"
     api_url: str | None = None
 
 
@@ -144,7 +144,7 @@ class SendGridConfig:
 
     api_key: str = ""
     timeout: int = 30
-    http_transport: "str | type[HTTPTransport]" = "httpx2"
+    http_transport: "str | type[HTTPTransport]" = "httpx"
     api_url: str | None = None
 
 
@@ -160,7 +160,7 @@ class MailgunConfig:
     domain: str = ""
     region: str = "us"
     timeout: int = 30
-    http_transport: "str | type[HTTPTransport]" = "httpx2"
+    http_transport: "str | type[HTTPTransport]" = "httpx"
     api_url: str | None = None
 
 
@@ -178,7 +178,7 @@ class SESConfig:
     aws_session_token: str | None = None
     endpoint_url: str | None = None
     timeout: int = 30
-    http_transport: "str | type[HTTPTransport]" = "httpx2"
+    http_transport: "str | type[HTTPTransport]" = "httpx"
 
 
 @dataclass(slots=True)
@@ -200,7 +200,7 @@ class GmailConfig:
     delegated_user: str | None = None
     create_draft: bool = False
     timeout: int = 30
-    http_transport: "str | type[HTTPTransport]" = "httpx2"
+    http_transport: "str | type[HTTPTransport]" = "httpx"
 
 
 BackendConfig = FileConfig | GmailConfig | MailgunConfig | ResendConfig | SESConfig | SMTPConfig | SendGridConfig

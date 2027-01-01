@@ -135,7 +135,7 @@ html_theme_options: dict[str, Any] = {
                 {
                     "title": "Testing",
                     "url": "usage/testing",
-                    "summary": "InMemoryBackend, FileBackend, Mailpit, and httpx2.MockTransport",
+                    "summary": "InMemoryBackend, FileBackend, Mailpit, and httpx.MockTransport",
                 },
             ],
         },

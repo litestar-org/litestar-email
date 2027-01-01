@@ -70,7 +70,7 @@ Use a single async :class:`~litestar_email.service.EmailService` API across loca
       :link: usage/testing
       :link-type: doc
 
-      Test handlers using ``InMemoryBackend``, ``FileBackend``, Mailpit containers, or native ``httpx2.MockTransport`` injection.
+      Test handlers using ``InMemoryBackend``, ``FileBackend``, Mailpit containers, or native ``httpx.MockTransport`` injection.
 
 .. toctree::
     :titlesonly:

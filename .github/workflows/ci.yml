@@ -269,7 +269,7 @@ jobs:
           app = Litestar(route_handlers=[named_handler, typed_handler], plugins=[EmailPlugin(config=EmailConfig())])
           assert app.plugins.get(EmailPlugin) is not None
 
-          for module_name in ("click", "rich", "uvicorn"):
+          for module_name in ("click", "rich", "uvicorn", "httpx", "httpx2"):
               assert find_spec(module_name) is None, f"unexpected module installed: {module_name}"
               assert module_name not in sys.modules, f"unexpected module imported: {module_name}"
           PY
@@ -277,5 +277,5 @@ jobs:
       - name: Run test suite against litestar@main
         run: |
           uv venv --python 3.14 /tmp/litestar-email-main-test
-          uv pip install --python /tmp/litestar-email-main-test/bin/python --prerelease=if-necessary ".[aiohttp,google,httpx2,queues,ses,smtp]" "litestar[testing] @ git+https://github.com/litestar-org/litestar.git@main" "httpx>=0.29,<1" pytest anyio aioresponses pytest-mock pytest-timeout pytest-xdist svcs
+          uv pip install --python /tmp/litestar-email-main-test/bin/python --prerelease=if-necessary ".[aiohttp,google,httpx,httpx2,queues,ses,smtp]" "litestar[testing] @ git+https://github.com/litestar-org/litestar.git@main" pytest anyio aioresponses pytest-mock pytest-timeout pytest-xdist svcs
           /tmp/litestar-email-main-test/bin/pytest src/tests --ignore=src/tests/integration -W error::litestar.exceptions.LitestarDeprecationWarning

@@ -29,6 +29,7 @@ from litestar_email.extensions.queues import create_send_email_task, enqueue_ema
 from litestar_email.extensions.security import SecurityEmailDispatcher
 from litestar_email.typing import (
     HTTPX2_INSTALLED,
+    HTTPX_INSTALLED,
     LITESTAR_QUEUES_INSTALLED,
     LITESTAR_SECURITY_INSTALLED,
     import_optional,
@@ -44,6 +45,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 
 def test_typing_facade_flags_and_helpers(monkeypatch: pytest.MonkeyPatch) -> None:
     """Test typing facade flags, import_optional, and require_dependency."""
+    assert bool(HTTPX_INSTALLED) is True
     assert bool(HTTPX2_INSTALLED) is True
     assert bool(LITESTAR_QUEUES_INSTALLED) is (find_spec("litestar_queues") is not None)
     assert bool(LITESTAR_SECURITY_INSTALLED) is (find_spec("litestar_security") is not None)

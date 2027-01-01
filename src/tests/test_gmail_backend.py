@@ -7,25 +7,25 @@ import threading
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-import httpx2
+import httpx
 import pytest
 
 from litestar_email import EmailMessage, EmailMultiAlternatives, GmailBackend, GmailConfig, get_backend
 from litestar_email.exceptions import EmailAuthenticationError, EmailRateLimitError, MissingDependencyError
-from litestar_email.transports.httpx2 import Httpx2Transport
+from litestar_email.transports.httpx import HttpxTransport
 from litestar_email.utils import dependencies
 
 pytestmark = pytest.mark.anyio
 
 
-def _mock_transport_factory(handler: Any) -> type[Httpx2Transport]:
-    """Return an ``Httpx2Transport`` subclass backed by ``httpx2.MockTransport``."""
+def _mock_transport_factory(handler: Any) -> type[HttpxTransport]:
+    """Return an ``HttpxTransport`` subclass backed by ``httpx.MockTransport``."""
 
-    class _InjectedTransport(Httpx2Transport):
+    class _InjectedTransport(HttpxTransport):
         __slots__ = ()
 
         def __init__(self) -> None:
-            super().__init__(transport=httpx2.MockTransport(handler))
+            super().__init__(transport=httpx.MockTransport(handler))
 
     return _InjectedTransport
 
@@ -34,11 +34,11 @@ async def test_gmail_backend_send_with_static_token() -> None:
     """Test GmailBackend sends base64url RFC 5322 MIME with Bearer token."""
     captured: dict[str, Any] = {}
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
+    def handler(request: httpx.Request) -> httpx.Response:
         captured["url"] = str(request.url)
         captured["auth"] = request.headers.get("authorization")
         captured["body"] = json.loads(request.content.decode("utf-8"))
-        return httpx2.Response(200, json={"id": "msg_123"})
+        return httpx.Response(200, json={"id": "msg_123"})
 
     config = GmailConfig(access_token="test-oauth-static", http_transport=_mock_transport_factory(handler))
     message = EmailMultiAlternatives(
@@ -67,10 +67,10 @@ async def test_gmail_backend_create_draft_and_custom_api_url() -> None:
     """Test GmailBackend hits drafts endpoint with nested message payload when create_draft=True."""
     captured: dict[str, Any] = {}
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
+    def handler(request: httpx.Request) -> httpx.Response:
         captured["url"] = str(request.url)
         captured["body"] = json.loads(request.content.decode("utf-8"))
-        return httpx2.Response(200, json={"id": "draft_1"})
+        return httpx.Response(200, json={"id": "draft_1"})
 
     async def async_token() -> str:
         return "test-oauth-async"
@@ -93,7 +93,7 @@ async def test_gmail_backend_create_draft_and_custom_api_url() -> None:
 async def test_gmail_backend_empty_token_provider_raises_auth_error() -> None:
     """Test empty token returned from token_provider raises EmailAuthenticationError."""
     config = GmailConfig(
-        token_provider=lambda: "", http_transport=_mock_transport_factory(lambda _req: httpx2.Response(200))
+        token_provider=lambda: "", http_transport=_mock_transport_factory(lambda _req: httpx.Response(200))
     )
     async with GmailBackend(config=config) as backend:
         with pytest.raises(EmailAuthenticationError, match="empty access token"):
@@ -102,7 +102,7 @@ async def test_gmail_backend_empty_token_provider_raises_auth_error() -> None:
 
 async def test_gmail_backend_empty_static_access_token_raises_auth_error() -> None:
     """Test explicit empty static access_token raises EmailAuthenticationError instead of using ADC."""
-    config = GmailConfig(access_token="", http_transport=_mock_transport_factory(lambda _req: httpx2.Response(200)))
+    config = GmailConfig(access_token="", http_transport=_mock_transport_factory(lambda _req: httpx.Response(200)))
     with patch("google.auth.default") as default_mock:
         async with GmailBackend(config=config) as backend:
             with pytest.raises(EmailAuthenticationError, match="Gmail access_token must not be empty"):
@@ -112,7 +112,7 @@ async def test_gmail_backend_empty_static_access_token_raises_auth_error() -> No
 
 def test_gmail_backend_requires_google_auth_for_adc(monkeypatch: pytest.MonkeyPatch) -> None:
     """Test GmailBackend requires google-auth only when no access_token or token_provider is supplied."""
-    monkeypatch.setattr(dependencies, "_dependency_cache", {"google.auth": False, "httpx2": True})
+    monkeypatch.setattr(dependencies, "_dependency_cache", {"google.auth": False, "httpx": True})
     with pytest.raises(MissingDependencyError, match="google-auth"):
         GmailBackend()
 
@@ -124,9 +124,9 @@ async def test_gmail_backend_adc_with_delegated_user() -> None:
     """Test GmailBackend applies with_subject() and refreshes expired ADC credentials."""
     captured: dict[str, Any] = {}
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
+    def handler(request: httpx.Request) -> httpx.Response:
         captured["auth"] = request.headers.get("authorization")
-        return httpx2.Response(200, json={"id": "adc_1"})
+        return httpx.Response(200, json={"id": "adc_1"})
 
     delegated_creds = MagicMock()
     delegated_creds.valid = False
@@ -164,7 +164,7 @@ async def test_gmail_backend_auth_http_errors(status_code: int) -> None:
     """Test 401 and 403 responses raise EmailAuthenticationError."""
     config = GmailConfig(
         access_token="bad",
-        http_transport=_mock_transport_factory(lambda _req: httpx2.Response(status_code, text="denied")),
+        http_transport=_mock_transport_factory(lambda _req: httpx.Response(status_code, text="denied")),
     )
     async with GmailBackend(config=config) as backend:
         with pytest.raises(EmailAuthenticationError, match="denied"):
@@ -176,7 +176,7 @@ async def test_gmail_backend_rate_limit() -> None:
     config = GmailConfig(
         access_token="tok",
         http_transport=_mock_transport_factory(
-            lambda _req: httpx2.Response(429, headers={"Retry-After": "15"}, text="quota")
+            lambda _req: httpx.Response(429, headers={"Retry-After": "15"}, text="quota")
         ),
     )
     async with GmailBackend(config=config) as backend:

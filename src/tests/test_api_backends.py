@@ -8,7 +8,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 from urllib.parse import unquote
 
-import httpx2
+import httpx
 import pytest
 
 from litestar_email import EmailConfig, EmailMessage, get_backend, list_backends
@@ -24,20 +24,20 @@ from litestar_email.exceptions import (
     EmailRateLimitError,
     MissingDependencyError,
 )
-from litestar_email.transports.httpx2 import Httpx2Transport
+from litestar_email.transports.httpx import HttpxTransport
 from litestar_email.utils import dependencies
 
 pytestmark = pytest.mark.anyio
 
 
-def _mock_transport(handler: Any) -> type[Httpx2Transport]:
-    """Return an ``Httpx2Transport`` subclass backed by ``httpx2.MockTransport``."""
+def _mock_transport(handler: Any) -> type[HttpxTransport]:
+    """Return an ``HttpxTransport`` subclass backed by ``httpx.MockTransport``."""
 
-    class _InjectedTransport(Httpx2Transport):
+    class _InjectedTransport(HttpxTransport):
         __slots__ = ()
 
         def __init__(self) -> None:
-            super().__init__(transport=httpx2.MockTransport(handler))
+            super().__init__(transport=httpx.MockTransport(handler))
 
     return _InjectedTransport
 
@@ -78,12 +78,16 @@ def test_parse_retry_after_http_date() -> None:
 def test_api_backends_require_configured_transport(
     monkeypatch: pytest.MonkeyPatch, backend_cls: type[Any], config_cls: type[Any]
 ) -> None:
-    """Test API backends fail fast when configured httpx2 or aiohttp extra is absent."""
-    monkeypatch.setattr(dependencies, "_dependency_cache", {"httpx2": False, "aiohttp": True})
-    with pytest.raises(MissingDependencyError, match="httpx2"):
+    """Test API backends fail fast when configured httpx, httpx2, or aiohttp extra is absent."""
+    monkeypatch.setattr(dependencies, "_dependency_cache", {"httpx": False, "httpx2": True, "aiohttp": True})
+    with pytest.raises(MissingDependencyError, match="httpx"):
         backend_cls()
 
-    monkeypatch.setattr(dependencies, "_dependency_cache", {"httpx2": True, "aiohttp": False})
+    monkeypatch.setattr(dependencies, "_dependency_cache", {"httpx": True, "httpx2": False, "aiohttp": True})
+    with pytest.raises(MissingDependencyError, match="httpx2"):
+        backend_cls(config=config_cls(http_transport="httpx2"))
+
+    monkeypatch.setattr(dependencies, "_dependency_cache", {"httpx": True, "httpx2": True, "aiohttp": False})
     with pytest.raises(MissingDependencyError, match="aiohttp"):
         backend_cls(config=config_cls(http_transport="aiohttp"))
 
@@ -125,10 +129,10 @@ async def test_resend_backend_send_with_all_fields_and_content_type() -> None:
     """Test ResendBackend sends full JSON payload including attachment content_type."""
     captured: dict[str, Any] = {}
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
+    def handler(request: httpx.Request) -> httpx.Response:
         captured["url"] = str(request.url)
         captured["payload"] = json.loads(request.content.decode("utf-8"))
-        return httpx2.Response(200, json={"id": "msg_123"})
+        return httpx.Response(200, json={"id": "msg_123"})
 
     config = ResendConfig(api_key="re_xxx", http_transport=_mock_transport(handler))
     backend = ResendBackend(config=config)
@@ -166,9 +170,9 @@ async def test_resend_backend_uses_default_from_and_multiple_reply_to() -> None:
     """Test ResendBackend resolves default sender and serializes multiple reply-to addresses."""
     captured: dict[str, Any] = {}
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
+    def handler(request: httpx.Request) -> httpx.Response:
         captured["payload"] = json.loads(request.content.decode("utf-8"))
-        return httpx2.Response(200, json={"id": "msg_123"})
+        return httpx.Response(200, json={"id": "msg_123"})
 
     config = EmailConfig(
         backend=ResendConfig(api_key="re_xxx", http_transport=_mock_transport(handler)),
@@ -189,7 +193,7 @@ async def test_resend_backend_uses_default_from_and_multiple_reply_to() -> None:
 async def test_resend_backend_auth_error(status_code: int) -> None:
     """Test ResendBackend raises EmailAuthenticationError on 401 and 403 responses."""
     config = ResendConfig(
-        api_key="bad", http_transport=_mock_transport(lambda _req: httpx2.Response(status_code, text="unauthorized"))
+        api_key="bad", http_transport=_mock_transport(lambda _req: httpx.Response(status_code, text="unauthorized"))
     )
     backend = ResendBackend(config=config)
     with pytest.raises(EmailAuthenticationError, match="Resend authentication failed"):
@@ -200,7 +204,7 @@ async def test_resend_backend_rate_limit_and_api_error() -> None:
     """Test ResendBackend maps 429 and 400 responses without double-wrapping messages."""
     rate_cfg = ResendConfig(
         api_key="re_xxx",
-        http_transport=_mock_transport(lambda _req: httpx2.Response(429, headers={"Retry-After": "60"})),
+        http_transport=_mock_transport(lambda _req: httpx.Response(429, headers={"Retry-After": "60"})),
     )
     with pytest.raises(EmailRateLimitError) as exc_info:
         await ResendBackend(config=rate_cfg).send_messages([EmailMessage(subject="s", body="b", to=["t@example.com"])])
@@ -208,7 +212,7 @@ async def test_resend_backend_rate_limit_and_api_error() -> None:
 
     err_cfg = ResendConfig(
         api_key="re_xxx",
-        http_transport=_mock_transport(lambda _req: httpx2.Response(400, json={"message": "Invalid request"})),
+        http_transport=_mock_transport(lambda _req: httpx.Response(400, json={"message": "Invalid request"})),
     )
     with pytest.raises(EmailDeliveryError, match="Resend API error: 400"):
         await ResendBackend(config=err_cfg).send_messages([EmailMessage(subject="s", body="b", to=["t@example.com"])])
@@ -244,10 +248,10 @@ async def test_sendgrid_backend_send_with_all_fields() -> None:
     """Test SendGridBackend serializes full v3 JSON payload for single reply-to."""
     captured: dict[str, Any] = {}
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
+    def handler(request: httpx.Request) -> httpx.Response:
         captured["url"] = str(request.url)
         captured["payload"] = json.loads(request.content.decode("utf-8"))
-        return httpx2.Response(202)
+        return httpx.Response(202)
 
     config = SendGridConfig(api_key="SG.xxx", http_transport=_mock_transport(handler))
     backend = SendGridBackend(config=config)
@@ -285,9 +289,9 @@ async def test_sendgrid_backend_default_from_and_reply_to_list() -> None:
     """Test SendGridBackend uses reply_to_list when multiple reply-to addresses are supplied."""
     captured: dict[str, Any] = {}
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
+    def handler(request: httpx.Request) -> httpx.Response:
         captured["payload"] = json.loads(request.content.decode("utf-8"))
-        return httpx2.Response(202)
+        return httpx.Response(202)
 
     config = EmailConfig(
         backend=SendGridConfig(api_key="SG.xxx", http_transport=_mock_transport(handler)),
@@ -311,27 +315,27 @@ async def test_sendgrid_backend_errors_and_fail_silently() -> None:
 
     rate_cfg = SendGridConfig(
         api_key="SG.xxx",
-        http_transport=_mock_transport(lambda _req: httpx2.Response(429, headers={"Retry-After": "30"})),
+        http_transport=_mock_transport(lambda _req: httpx.Response(429, headers={"Retry-After": "30"})),
     )
     with pytest.raises(EmailRateLimitError) as exc_info:
         await SendGridBackend(config=rate_cfg).send_messages([msg])
     assert exc_info.value.retry_after == 30
 
     auth_cfg = SendGridConfig(
-        api_key="SG.bad", http_transport=_mock_transport(lambda _req: httpx2.Response(401, text="invalid key"))
+        api_key="SG.bad", http_transport=_mock_transport(lambda _req: httpx.Response(401, text="invalid key"))
     )
     with pytest.raises(EmailAuthenticationError, match="SendGrid authentication failed"):
         await SendGridBackend(config=auth_cfg).send_messages([msg])
 
     err_cfg = SendGridConfig(
         api_key="SG.xxx",
-        http_transport=_mock_transport(lambda _req: httpx2.Response(400, json={"errors": [{"message": "Invalid"}]})),
+        http_transport=_mock_transport(lambda _req: httpx.Response(400, json={"errors": [{"message": "Invalid"}]})),
     )
     with pytest.raises(EmailDeliveryError, match="SendGrid API error: 400"):
         await SendGridBackend(config=err_cfg).send_messages([msg])
 
     silent_cfg = SendGridConfig(
-        api_key="SG.xxx", http_transport=_mock_transport(lambda _req: httpx2.Response(500, text="oops"))
+        api_key="SG.xxx", http_transport=_mock_transport(lambda _req: httpx.Response(500, text="oops"))
     )
     assert await SendGridBackend(config=silent_cfg, fail_silently=True).send_messages([msg]) == 0
 
@@ -371,10 +375,10 @@ async def test_mailgun_backend_send_with_all_fields_and_multi_reply_to() -> None
     """Test MailgunBackend formats multipart form data including comma-joined Reply-To."""
     captured: dict[str, Any] = {}
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
+    def handler(request: httpx.Request) -> httpx.Response:
         captured["content_type"] = request.headers.get("content-type", "")
         captured["body"] = request.content.decode("utf-8")
-        return httpx2.Response(200, json={"id": "<msg_123>", "message": "Queued."})
+        return httpx.Response(200, json={"id": "<msg_123>", "message": "Queued."})
 
     config = MailgunConfig(api_key="key-xxx", domain="mg.example.com", http_transport=_mock_transport(handler))
     message = EmailMessage(
@@ -409,9 +413,9 @@ async def test_mailgun_backend_default_from_and_custom_headers() -> None:
     """Test MailgunBackend applies default sender and h: prefix on custom headers."""
     captured: dict[str, Any] = {}
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
+    def handler(request: httpx.Request) -> httpx.Response:
         captured["body"] = unquote(request.content.decode("utf-8"))
-        return httpx2.Response(200, json={"id": "<msg_123>"})
+        return httpx.Response(200, json={"id": "<msg_123>"})
 
     config = EmailConfig(
         backend=MailgunConfig(api_key="key-xxx", domain="mg.example.com", http_transport=_mock_transport(handler)),
@@ -434,9 +438,9 @@ async def test_mailgun_backend_regions(region: str, expected_host: str) -> None:
     """Test MailgunBackend routes US and EU regions to their respective hosts."""
     captured: dict[str, str] = {}
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
+    def handler(request: httpx.Request) -> httpx.Response:
         captured["host"] = request.url.host
-        return httpx2.Response(200, json={"id": "<msg_123>"})
+        return httpx.Response(200, json={"id": "<msg_123>"})
 
     config = MailgunConfig(
         api_key="key-xxx", domain="mg.example.com", region=region, http_transport=_mock_transport(handler)
@@ -452,7 +456,7 @@ async def test_mailgun_backend_errors_and_fail_silently() -> None:
     rate_cfg = MailgunConfig(
         api_key="key-xxx",
         domain="mg.example.com",
-        http_transport=_mock_transport(lambda _req: httpx2.Response(429, headers={"Retry-After": "60"})),
+        http_transport=_mock_transport(lambda _req: httpx.Response(429, headers={"Retry-After": "60"})),
     )
     with pytest.raises(EmailRateLimitError) as exc_info:
         await MailgunBackend(config=rate_cfg).send_messages([msg])
@@ -461,7 +465,7 @@ async def test_mailgun_backend_errors_and_fail_silently() -> None:
     auth_cfg = MailgunConfig(
         api_key="bad",
         domain="mg.example.com",
-        http_transport=_mock_transport(lambda _req: httpx2.Response(403, text="forbidden")),
+        http_transport=_mock_transport(lambda _req: httpx.Response(403, text="forbidden")),
     )
     with pytest.raises(EmailAuthenticationError, match="Mailgun authentication failed"):
         await MailgunBackend(config=auth_cfg).send_messages([msg])
@@ -469,13 +473,13 @@ async def test_mailgun_backend_errors_and_fail_silently() -> None:
     err_cfg = MailgunConfig(
         api_key="key-xxx",
         domain="mg.example.com",
-        http_transport=_mock_transport(lambda _req: httpx2.Response(400, json={"message": "Invalid request"})),
+        http_transport=_mock_transport(lambda _req: httpx.Response(400, json={"message": "Invalid request"})),
     )
     with pytest.raises(EmailDeliveryError, match="Mailgun API error: 400"):
         await MailgunBackend(config=err_cfg).send_messages([msg])
 
     silent_cfg = MailgunConfig(
-        api_key="key-xxx", domain="mg.example.com", http_transport=_mock_transport(lambda _req: httpx2.Response(500))
+        api_key="key-xxx", domain="mg.example.com", http_transport=_mock_transport(lambda _req: httpx.Response(500))
     )
     assert await MailgunBackend(config=silent_cfg, fail_silently=True).send_messages([msg]) == 0
 
@@ -538,9 +542,9 @@ async def test_api_backends_custom_api_url(
     """Test Resend, SendGrid, and Mailgun honor custom api_url overrides and preserve path prefixes."""
     captured: dict[str, str] = {}
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
+    def handler(request: httpx.Request) -> httpx.Response:
         captured["url"] = str(request.url)
-        return httpx2.Response(200, json={"id": "msg_123"})
+        return httpx.Response(200, json={"id": "msg_123"})
 
     config = config_cls(**extra_kwargs, api_url=api_url, http_transport=_mock_transport(handler))
     assert (

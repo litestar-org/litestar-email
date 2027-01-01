@@ -12,11 +12,11 @@ if TYPE_CHECKING:
 __all__ = ("get_transport",)
 
 
-def get_transport(transport: 'str | type["HTTPTransport"]' = "httpx2") -> "HTTPTransport":
+def get_transport(transport: 'str | type["HTTPTransport"]' = "httpx") -> "HTTPTransport":
     """Return an HTTP transport instance by name or custom class.
 
     Args:
-        transport: Either ``"httpx2"``, ``"aiohttp"``, or a custom class
+        transport: Either ``"httpx"``, ``"httpx2"``, ``"aiohttp"``, or a custom class
             conforming to :class:`~litestar_email.transports.base.HTTPTransport`.
 
     Returns:
@@ -26,6 +26,11 @@ def get_transport(transport: 'str | type["HTTPTransport"]' = "httpx2") -> "HTTPT
         ValueError: If an unknown transport name is supplied.
     """
     if isinstance(transport, str):
+        if transport == "httpx":
+            from litestar_email.transports.httpx import HttpxTransport
+
+            return HttpxTransport()
+
         if transport == "httpx2":
             from litestar_email.transports.httpx2 import Httpx2Transport
 
@@ -36,7 +41,7 @@ def get_transport(transport: 'str | type["HTTPTransport"]' = "httpx2") -> "HTTPT
 
             return AiohttpTransport()
 
-        msg = f"Unknown transport: {transport!r}. Available transports: 'httpx2', 'aiohttp'"
+        msg = f"Unknown transport: {transport!r}. Available transports: 'httpx', 'httpx2', 'aiohttp'"
         raise ValueError(msg)
 
     return transport()

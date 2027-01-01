@@ -18,7 +18,7 @@ from litestar_email.exceptions import EmailRateLimitError
 pytestmark = [pytest.mark.anyio, pytest.mark.integration]
 
 
-@pytest.mark.parametrize("http_transport", ["httpx2", "aiohttp"])
+@pytest.mark.parametrize("http_transport", ["httpx", "httpx2", "aiohttp"])
 async def test_resend_delivery(maildotnull_inbox: MailDotNullService, http_transport: str) -> None:
     """Test ResendBackend delivery against MailDotNull with custom api_url."""
     config = EmailConfig(
@@ -38,7 +38,7 @@ async def test_resend_delivery(maildotnull_inbox: MailDotNullService, http_trans
     assert [msg["subject"] for msg in captured] == [f"Resend {http_transport}"]
 
 
-@pytest.mark.parametrize("http_transport", ["httpx2", "aiohttp"])
+@pytest.mark.parametrize("http_transport", ["httpx", "httpx2", "aiohttp"])
 async def test_sendgrid_delivery(maildotnull_inbox: MailDotNullService, http_transport: str) -> None:
     """Test SendGridBackend delivery against MailDotNull with custom api_url."""
     config = EmailConfig(
@@ -60,7 +60,7 @@ async def test_sendgrid_delivery(maildotnull_inbox: MailDotNullService, http_tra
     assert [msg["subject"] for msg in captured] == [f"SendGrid {http_transport}"]
 
 
-@pytest.mark.parametrize("http_transport", ["httpx2", "aiohttp"])
+@pytest.mark.parametrize("http_transport", ["httpx", "httpx2", "aiohttp"])
 async def test_mailgun_delivery_overrides_region(maildotnull_inbox: MailDotNullService, http_transport: str) -> None:
     """Test MailgunBackend delivery against MailDotNull with api_url overriding region."""
     config = EmailConfig(
@@ -82,7 +82,7 @@ async def test_mailgun_delivery_overrides_region(maildotnull_inbox: MailDotNullS
     assert [msg["subject"] for msg in captured] == [f"Mailgun {http_transport}"]
 
 
-@pytest.mark.parametrize("http_transport", ["httpx2", "aiohttp"])
+@pytest.mark.parametrize("http_transport", ["httpx", "httpx2", "aiohttp"])
 @pytest.mark.parametrize("include_attachment", [False, True])
 async def test_ses_simple_and_raw_delivery(
     maildotnull_inbox: MailDotNullService, http_transport: str, include_attachment: bool

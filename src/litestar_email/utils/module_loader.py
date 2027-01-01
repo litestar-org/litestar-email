@@ -14,6 +14,7 @@ __all__ = (
     "ensure_aiosmtplib",
     "ensure_botocore",
     "ensure_google_auth",
+    "ensure_httpx",
     "ensure_httpx2",
     "ensure_litestar_queues",
     "ensure_litestar_security",
@@ -24,10 +25,16 @@ OPTIONAL_DEPENDENCIES: dict[str, tuple[str, str]] = {
     "aiosmtplib": ("aiosmtplib", "smtp"),
     "botocore": ("botocore", "ses"),
     "google.auth": ("google-auth", "google"),
+    "httpx": ("httpx", "httpx"),
     "httpx2": ("httpx2", "httpx2"),
     "litestar_queues": ("litestar-queues", "queues"),
     "litestar_security": ("litestar-security", "security"),
 }
+
+
+def ensure_httpx() -> None:
+    """Ensure ``httpx`` is available for HTTP transports."""
+    _require_dependency("httpx")
 
 
 def ensure_httpx2() -> None:
